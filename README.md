@@ -228,7 +228,7 @@ policies.
 
 The module writes these SSM parameters under `/{name}/network/`:
 
-- `vpc`: The VPC ID.
+- `vpc`: The VPC ID. This value is plain text. All other values are JSON.
 - `az_ids`: A map of AZ name to AZ ID.
 - `subnets_private`: A map of AZ to private subnet ID.
 - `subnets_public`: A map of AZ to public subnet ID.
@@ -312,6 +312,9 @@ This version has these changes that are not compatible with older versions:
 - The `natgw_per_subnet` variable has the new name `natgw_per_az`.
 - The `endpoint_security_groups` output has the new name `vpc_endpoints`.
 - The `tags` variable has no default value.
+- The `vpc` SSM parameter contains the VPC ID as plain text. Older versions
+  put the VPC ID in JSON quotes. Change each consumer that decodes the value
+  as JSON.
 
 ### Sequence of the AZs
 

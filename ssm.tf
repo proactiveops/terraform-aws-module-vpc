@@ -50,7 +50,7 @@ resource "aws_ssm_parameter" "vpc" {
   name        = "/${var.name}/network/vpc"
   description = "ID of the VPC"
   type        = "String"
-  value       = jsonencode(aws_vpc.this.id)
+  value       = aws_vpc.this.id
 
   tags = var.tags
 }
