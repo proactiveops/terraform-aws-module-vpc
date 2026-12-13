@@ -1,12 +1,21 @@
 locals {
+  interface_endpoint_azs = length(var.interface_endpoint_azs) == 0 ? toset(local.azs) : var.interface_endpoint_azs
+
   interface_endpoints = toset([for k, v in var.endpoints : k if k != "s3" && k != "dynamodb" && v == true])
 
-  interface_endpoint_ingress = {
-    for pair in setproduct(local.interface_endpoints, local.azs) : "${pair[0]}/${pair[1]}" => {
-      endpoint = pair[0]
-      az       = pair[1]
-    }
+  # Not all services are available in all AZs.
+  interface_endpoint_subnet_ids = {
+    for service in local.interface_endpoints : service => [
+      for az, subnet in aws_subnet.private : subnet.id
+      if contains(local.interface_endpoint_azs, az) && contains(data.aws_vpc_endpoint_service.interface[service].availability_zones, az)
+    ]
   }
+
+  # Port 587 is in aws_vpc_security_group_ingress_rule.interface_endpoint.
+  email_smtp_extra_ports = contains(local.interface_endpoints, "email-smtp") ? toset(["25", "465", "2465", "2587"]) : toset([])
+
+  # CloudFormation uses the region name without hyphens in the name of the custom resource bucket.
+  region_compact = replace(data.aws_region.current.region, "-", "")
 
   vpc_endpoints_interface = {
     for service, endpoint in aws_vpc_endpoint.interface : service => {
@@ -24,7 +33,7 @@ resource "aws_vpc_endpoint" "gateway_dynamodb" {
   vpc_id          = aws_vpc.this.id
   policy          = data.aws_iam_policy_document.endpoint_gateway_dynamodb.json
   service_name    = "com.amazonaws.${data.aws_region.current.region}.dynamodb"
-  route_table_ids = [for table in aws_route_table.private : table.id]
+  route_table_ids = local.gateway_endpoint_route_table_ids
 
   tags = merge(
     var.tags,
@@ -41,10 +50,16 @@ data "aws_iam_policy_document" "endpoint_gateway_dynamodb" {
     actions = [
       "dynamodb:BatchGetItem",
       "dynamodb:BatchWriteItem",
+      "dynamodb:ConditionCheckItem",
       "dynamodb:DeleteItem",
       "dynamodb:DescribeTable",
+      "dynamodb:DescribeTimeToLive",
       "dynamodb:GetItem",
       "dynamodb:ListTables",
+      "dynamodb:PartiQLDelete",
+      "dynamodb:PartiQLInsert",
+      "dynamodb:PartiQLSelect",
+      "dynamodb:PartiQLUpdate",
       "dynamodb:PutItem",
       "dynamodb:Query",
       "dynamodb:Scan",
@@ -61,11 +76,9 @@ data "aws_iam_policy_document" "endpoint_gateway_dynamodb" {
     }
 
     condition {
-      test     = "StringEquals"
-      variable = "aws:PrincipalOrgID"
-      values = [
-        data.aws_organizations_organization.this.id,
-      ]
+      test     = local.endpoint_principal_condition.test
+      variable = local.endpoint_principal_condition.variable
+      values   = local.endpoint_principal_condition.values
     }
 
     principals {
@@ -80,9 +93,7 @@ resource "aws_vpc_endpoint" "gateway_s3" {
   policy       = data.aws_iam_policy_document.endpoint_gateway_s3.json
   service_name = "com.amazonaws.${data.aws_region.current.region}.s3"
 
-  route_table_ids = [
-    for table in aws_route_table.private : table.id
-  ]
+  route_table_ids = local.gateway_endpoint_route_table_ids
 
   tags = merge(
     var.tags,
@@ -98,19 +109,23 @@ data "aws_iam_policy_document" "endpoint_gateway_s3" {
 
     actions = [
       "s3:AbortMultipartUpload",
-      "s3:CompleteMultipartUpload",
-      "s3:CreateMultipartUpload",
       "s3:DeleteObject",
+      "s3:DeleteObjectTagging",
+      "s3:DeleteObjectVersion",
       "s3:GetBucketLocation",
       "s3:GetObject",
+      "s3:GetObjectAttributes",
       "s3:GetObjectTagging",
       "s3:GetObjectVersion",
+      "s3:GetObjectVersionAttributes",
+      "s3:GetObjectVersionTagging",
       "s3:ListAllMyBuckets",
       "s3:ListBucket",
-      "s3:ListObjectVersions",
+      "s3:ListBucketMultipartUploads",
+      "s3:ListBucketVersions",
+      "s3:ListMultipartUploadParts",
       "s3:PutObject",
       "s3:PutObjectTagging",
-      "s3:UploadPart",
     ]
     resources = ["*"]
 
@@ -123,12 +138,47 @@ data "aws_iam_policy_document" "endpoint_gateway_s3" {
     }
 
     condition {
-      test     = "StringEquals"
-      variable = "aws:PrincipalOrgID"
-      values = [
-        data.aws_organizations_organization.this.id,
-      ]
+      test     = local.endpoint_principal_condition.test
+      variable = local.endpoint_principal_condition.variable
+      values   = local.endpoint_principal_condition.values
     }
+
+    principals {
+      type        = "*"
+      identifiers = ["*"]
+    }
+  }
+
+  statement {
+    # Lambda-backed custom resources and wait conditions send their response to AWS owned buckets
+    # with a presigned URL. The request has no principal from the organization.
+    sid = "AccessCloudFormationBuckets"
+
+    actions = [
+      "s3:PutObject",
+    ]
+    resources = [
+      "arn:aws:s3:::cloudformation-custom-resource-response-${local.region_compact}/*",
+      "arn:aws:s3:::cloudformation-waitcondition-${data.aws_region.current.region}/*",
+    ]
+
+    principals {
+      type        = "*"
+      identifiers = ["*"]
+    }
+  }
+
+  statement {
+    # Amazon Linux package repositories are in AWS owned buckets. The requests are not signed.
+    sid = "AccessAmazonLinuxBuckets"
+
+    actions = [
+      "s3:GetObject",
+    ]
+    resources = [
+      "arn:aws:s3:::al2023-repos-${data.aws_region.current.region}-de612dc2/*",
+      "arn:aws:s3:::amazonlinux-2-repos-${data.aws_region.current.region}/*",
+    ]
 
     principals {
       type        = "*"
@@ -186,13 +236,21 @@ data "aws_iam_policy_document" "endpoint_gateway_s3" {
   }
 }
 
+# This lookup finds a service name that is not correct at plan time, and gives the AZs of each service.
+data "aws_vpc_endpoint_service" "interface" {
+  for_each = local.interface_endpoints
+
+  service      = each.value
+  service_type = "Interface"
+}
+
 resource "aws_vpc_endpoint" "interface" {
   for_each = local.interface_endpoints
 
   vpc_id              = aws_vpc.this.id
-  subnet_ids          = [for s in aws_subnet.private : s.id]
+  subnet_ids          = local.interface_endpoint_subnet_ids[each.key]
   policy              = each.key == "email-smtp" ? null : data.aws_iam_policy_document.interface_endpoints[each.value].json
-  service_name        = "com.amazonaws.${data.aws_region.current.region}.${each.value}"
+  service_name        = data.aws_vpc_endpoint_service.interface[each.key].service_name
   vpc_endpoint_type   = "Interface"
   security_group_ids  = [aws_security_group.interface_endpoint[each.key].id]
   private_dns_enabled = true
@@ -203,6 +261,18 @@ resource "aws_vpc_endpoint" "interface" {
       Name = "${var.name}-${replace(each.key, ".", "-")}"
     },
   )
+
+  lifecycle {
+    precondition {
+      condition     = length(setsubtract(local.interface_endpoint_azs, local.azs)) == 0
+      error_message = "Each AZ in interface_endpoint_azs must be an AZ that the VPC uses."
+    }
+
+    precondition {
+      condition     = length(setintersection(local.interface_endpoint_azs, data.aws_vpc_endpoint_service.interface[each.key].availability_zones)) > 0
+      error_message = "The ${each.key} service is not available in the AZs of the interface endpoints."
+    }
+  }
 }
 
 data "aws_iam_policy_document" "interface_endpoints" {
@@ -210,6 +280,8 @@ data "aws_iam_policy_document" "interface_endpoints" {
   for_each = local.interface_endpoints
 
   statement {
+    sid = "AllowOrgResources"
+
     actions   = ["*"]
     resources = ["*"]
 
@@ -227,11 +299,67 @@ data "aws_iam_policy_document" "interface_endpoints" {
     }
 
     condition {
-      test     = "StringEquals"
-      variable = "aws:PrincipalOrgID"
-      values = [
-        data.aws_organizations_organization.this.id,
+      test     = local.endpoint_principal_condition.test
+      variable = local.endpoint_principal_condition.variable
+      values   = local.endpoint_principal_condition.values
+    }
+  }
+
+  dynamic "statement" {
+    # AWS and AWS Marketplace sellers own some repositories, for example the repositories of the
+    # EKS add-ons and of the Lambda base images. These repositories are outside the organization.
+    for_each = contains(["ecr.api", "ecr.dkr"], each.key) ? [0] : []
+
+    content {
+      sid = "PullImagesFromExternalRepositories"
+
+      actions = [
+        "ecr:BatchCheckLayerAvailability",
+        "ecr:BatchGetImage",
+        "ecr:GetAuthorizationToken",
+        "ecr:GetDownloadUrlForLayer",
       ]
+      resources = ["*"]
+
+      principals {
+        type        = "*"
+        identifiers = ["*"]
+      }
+
+      condition {
+        test     = local.endpoint_principal_condition.test
+        variable = local.endpoint_principal_condition.variable
+        values   = local.endpoint_principal_condition.values
+      }
+    }
+  }
+
+  dynamic "statement" {
+    # AWS owns the public parameters, for example the IDs of the latest AMIs.
+    for_each = each.key == "ssm" ? [0] : []
+
+    content {
+      sid = "AccessAWSPublicParameters"
+
+      actions = [
+        "ssm:GetParameter",
+        "ssm:GetParameters",
+        "ssm:GetParametersByPath",
+      ]
+      resources = [
+        "arn:${data.aws_partition.current.partition}:ssm:${data.aws_region.current.region}::parameter/aws/service/*",
+      ]
+
+      principals {
+        type        = "*"
+        identifiers = ["*"]
+      }
+
+      condition {
+        test     = local.endpoint_principal_condition.test
+        variable = local.endpoint_principal_condition.variable
+        values   = local.endpoint_principal_condition.values
+      }
     }
   }
 }
@@ -254,20 +382,41 @@ resource "aws_security_group" "interface_endpoint" {
 }
 
 resource "aws_vpc_security_group_ingress_rule" "interface_endpoint" {
-  for_each = local.interface_endpoint_ingress
+  for_each = local.interface_endpoints
 
-  security_group_id = aws_security_group.interface_endpoint[each.value.endpoint].id
-  description       = "Connect to ${each.value.endpoint} endpoint from ${each.value.az}"
+  security_group_id = aws_security_group.interface_endpoint[each.key].id
+  description       = "Connect to ${each.key} endpoint from the VPC"
 
-  cidr_ipv4   = local.private_subnets_cidrs[each.value.az]
-  from_port   = each.value.endpoint == "email-smtp" ? 587 : 443
+  # Private DNS sends all resources in the VPC to the endpoint, so all subnets must have access.
+  cidr_ipv4   = aws_vpc.this.cidr_block
+  from_port   = each.key == "email-smtp" ? 587 : 443
   ip_protocol = "tcp"
-  to_port     = each.value.endpoint == "email-smtp" ? 587 : 443
+  to_port     = each.key == "email-smtp" ? 587 : 443
 
   tags = merge(
     var.tags,
     {
-      Name = "vpce-${var.name}-${replace(each.value.endpoint, ".", "-")}-${each.value.az}"
+      Name = "vpce-${var.name}-${replace(each.key, ".", "-")}"
+    },
+  )
+}
+
+# Amazon SES accepts SMTP connections on more than one port.
+resource "aws_vpc_security_group_ingress_rule" "email_smtp" {
+  for_each = local.email_smtp_extra_ports
+
+  security_group_id = aws_security_group.interface_endpoint["email-smtp"].id
+  description       = "Connect to email-smtp endpoint from the VPC on port ${each.value}"
+
+  cidr_ipv4   = aws_vpc.this.cidr_block
+  from_port   = tonumber(each.value)
+  ip_protocol = "tcp"
+  to_port     = tonumber(each.value)
+
+  tags = merge(
+    var.tags,
+    {
+      Name = "vpce-${var.name}-email-smtp-${each.value}"
     },
   )
 }

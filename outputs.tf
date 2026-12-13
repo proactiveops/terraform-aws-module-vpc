@@ -1,14 +1,16 @@
+output "az_ids" {
+  description = "Map of AZ name to AZ ID. AZ names are different in each account, but AZ IDs are the same in all accounts. Use the AZ IDs to identify the AZs in the accounts that you share the subnets with."
+  value       = local.az_ids
+}
+
 output "azs" {
   description = "List of availability zones used by this VPC"
   value       = local.azs
 }
 
-output "endpoint_security_groups" {
-  description = "Gateway and interface VPC endpoints: IDs, prefix lists and security group IDs"
-  value = {
-    gateway   = local.vpc_endpoints_gateway
-    interface = local.vpc_endpoints_interface
-  }
+output "default_route_table_id" {
+  description = "ID of the default route table of the VPC. This route table is private and uses the NAT gateway in the first AZ"
+  value       = aws_default_route_table.this.id
 }
 
 output "internet_gateway_id" {
@@ -33,7 +35,12 @@ output "private_route_table_ids" {
 
 output "public_route_table_id" {
   description = "ID of the public route table"
-  value       = aws_default_route_table.this.id
+  value       = aws_route_table.public.id
+}
+
+output "ssm_az_ids" {
+  description = "ARN of the SSM parameter containing the map of AZ name to AZ ID"
+  value       = aws_ssm_parameter.az_ids.arn
 }
 
 output "ssm_endpoints" {
@@ -62,10 +69,10 @@ output "ssm_vpc" {
 }
 
 output "subnets" {
-  description = "Private and public subnets: map of AZ to subnet ID and ARN"
+  description = "Private and public subnets: map of AZ name to subnet ID, ARN and AZ ID"
   value = {
-    private = { for az, subnet in aws_subnet.private : az => { id = subnet.id, arn = subnet.arn } }
-    public  = { for az, subnet in aws_subnet.public : az => { id = subnet.id, arn = subnet.arn } }
+    private = { for az, subnet in aws_subnet.private : az => { id = subnet.id, arn = subnet.arn, az_id = subnet.availability_zone_id } }
+    public  = { for az, subnet in aws_subnet.public : az => { id = subnet.id, arn = subnet.arn, az_id = subnet.availability_zone_id } }
   }
 }
 
@@ -77,6 +84,14 @@ output "vpc_arn" {
 output "vpc_cidr_block" {
   description = "The CIDR block of the VPC"
   value       = aws_vpc.this.cidr_block
+}
+
+output "vpc_endpoints" {
+  description = "Gateway and interface VPC endpoints: IDs, prefix lists and security group IDs"
+  value = {
+    gateway   = local.vpc_endpoints_gateway
+    interface = local.vpc_endpoints_interface
+  }
 }
 
 output "vpc_id" {

@@ -33,8 +33,8 @@ resource "aws_internet_gateway" "this" {
   )
 }
 
-resource "aws_default_route_table" "this" {
-  default_route_table_id = aws_vpc.this.default_route_table_id
+resource "aws_route_table" "public" {
+  vpc_id = aws_vpc.this.id
 
   tags = merge(
     var.tags,
@@ -45,8 +45,8 @@ resource "aws_default_route_table" "this" {
   )
 }
 
-resource "aws_route" "public_internet_gateway" {
-  route_table_id         = aws_default_route_table.this.id
+resource "aws_route" "public" {
+  route_table_id         = aws_route_table.public.id
   destination_cidr_block = "0.0.0.0/0"
   gateway_id             = aws_internet_gateway.this.id
 }
@@ -55,5 +55,5 @@ resource "aws_route_table_association" "public_subnets" {
   for_each = aws_subnet.public
 
   subnet_id      = each.value.id
-  route_table_id = aws_default_route_table.this.id
+  route_table_id = aws_route_table.public.id
 }

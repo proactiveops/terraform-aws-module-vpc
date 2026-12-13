@@ -1,7 +1,20 @@
 locals {
-  azs = length(var.azs) == 0 ? data.aws_availability_zones.available.names : var.azs
+  # The position of an AZ in this list sets the CIDR blocks of its subnets, so the list is sorted.
+  azs    = sort(length(var.azs) == 0 ? data.aws_availability_zones.available.names : var.azs)
+  az_ids = { for az, subnet in aws_subnet.private : az => subnet.availability_zone_id }
 
   shared_principals = toset(length(var.org_units) > 0 ? [for ou in var.org_units : ou.arn] : [data.aws_organizations_organization.this.arn])
+
+  # The VPC endpoint policies give access to the same principals that the module shares the subnets with.
+  endpoint_principal_condition = length(var.org_units) > 0 ? {
+    test     = "ForAnyValue:StringLike"
+    variable = "aws:PrincipalOrgPaths"
+    values   = sort([for ou in var.org_units : "${trimsuffix(ou.path, "/")}/*"])
+    } : {
+    test     = "StringEquals"
+    variable = "aws:PrincipalOrgID"
+    values   = [data.aws_organizations_organization.this.id]
+  }
 }
 
 resource "aws_vpc" "this" {
@@ -78,7 +91,7 @@ resource "aws_ram_resource_association" "subnet_private" {
 }
 
 resource "aws_ram_resource_association" "subnet_public" {
-  for_each = aws_subnet.public
+  for_each = { for az, subnet in aws_subnet.public : az => subnet if var.share_public_subnets }
 
   resource_arn       = each.value.arn
   resource_share_arn = aws_ram_resource_share.vpc.arn
