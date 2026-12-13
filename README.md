@@ -236,6 +236,12 @@ The module writes these SSM parameters under `/{name}/network/`:
 - `vpc_endpoints`: The IDs, prefix lists, and security groups of the
   endpoints.
 
+The parameters are in the account that owns the VPC. The module does not
+share them through AWS RAM, and the accounts that use the shared subnets
+cannot read them. This is by design. The parameters are for the tools and
+stacks in the account that owns the VPC. Give the values to the other accounts
+with the module outputs.
+
 ### Logging
 
 - **Flow logs**: The VPC sends logs for all traffic to
