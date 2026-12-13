@@ -3,12 +3,8 @@ locals {
 
   interface_endpoints = toset([for k, v in var.endpoints : k if k != "s3" && k != "dynamodb" && v == true])
 
-  interface_endpoint_ingress = {
-    for pair in setproduct(local.interface_endpoints, local.azs) : "${pair[0]}/${pair[1]}" => {
-      endpoint = pair[0]
-      az       = pair[1]
-    }
-  }
+  # CloudFormation uses the region name without hyphens in the name of the custom resource bucket.
+  region_compact = replace(data.aws_region.current.region, "-", "")
 
   vpc_endpoints_interface = {
     for service, endpoint in aws_vpc_endpoint.interface : service => {
@@ -26,7 +22,7 @@ resource "aws_vpc_endpoint" "gateway_dynamodb" {
   vpc_id          = aws_vpc.this.id
   policy          = data.aws_iam_policy_document.endpoint_gateway_dynamodb.json
   service_name    = "com.amazonaws.${data.aws_region.current.region}.dynamodb"
-  route_table_ids = [for table in aws_route_table.private : table.id]
+  route_table_ids = local.gateway_endpoint_route_table_ids
 
   tags = merge(
     var.tags,
@@ -43,10 +39,16 @@ data "aws_iam_policy_document" "endpoint_gateway_dynamodb" {
     actions = [
       "dynamodb:BatchGetItem",
       "dynamodb:BatchWriteItem",
+      "dynamodb:ConditionCheckItem",
       "dynamodb:DeleteItem",
       "dynamodb:DescribeTable",
+      "dynamodb:DescribeTimeToLive",
       "dynamodb:GetItem",
       "dynamodb:ListTables",
+      "dynamodb:PartiQLDelete",
+      "dynamodb:PartiQLInsert",
+      "dynamodb:PartiQLSelect",
+      "dynamodb:PartiQLUpdate",
       "dynamodb:PutItem",
       "dynamodb:Query",
       "dynamodb:Scan",
@@ -82,9 +84,7 @@ resource "aws_vpc_endpoint" "gateway_s3" {
   policy       = data.aws_iam_policy_document.endpoint_gateway_s3.json
   service_name = "com.amazonaws.${data.aws_region.current.region}.s3"
 
-  route_table_ids = [
-    for table in aws_route_table.private : table.id
-  ]
+  route_table_ids = local.gateway_endpoint_route_table_ids
 
   tags = merge(
     var.tags,
@@ -103,12 +103,20 @@ data "aws_iam_policy_document" "endpoint_gateway_s3" {
       "s3:CompleteMultipartUpload",
       "s3:CreateMultipartUpload",
       "s3:DeleteObject",
+      "s3:DeleteObjectTagging",
+      "s3:DeleteObjectVersion",
       "s3:GetBucketLocation",
       "s3:GetObject",
+      "s3:GetObjectAttributes",
       "s3:GetObjectTagging",
       "s3:GetObjectVersion",
+      "s3:GetObjectVersionAttributes",
+      "s3:GetObjectVersionTagging",
       "s3:ListAllMyBuckets",
       "s3:ListBucket",
+      "s3:ListBucketMultipartUploads",
+      "s3:ListBucketVersions",
+      "s3:ListMultipartUploadParts",
       "s3:ListObjectVersions",
       "s3:PutObject",
       "s3:PutObjectTagging",
@@ -131,6 +139,43 @@ data "aws_iam_policy_document" "endpoint_gateway_s3" {
         data.aws_organizations_organization.this.id,
       ]
     }
+
+    principals {
+      type        = "*"
+      identifiers = ["*"]
+    }
+  }
+
+  statement {
+    # Lambda-backed custom resources and wait conditions send their response to AWS owned buckets
+    # with a presigned URL. The request has no principal from the organization.
+    sid = "AccessCloudFormationBuckets"
+
+    actions = [
+      "s3:PutObject",
+    ]
+    resources = [
+      "arn:aws:s3:::cloudformation-custom-resource-response-${local.region_compact}/*",
+      "arn:aws:s3:::cloudformation-waitcondition-${data.aws_region.current.region}/*",
+    ]
+
+    principals {
+      type        = "*"
+      identifiers = ["*"]
+    }
+  }
+
+  statement {
+    # Amazon Linux package repositories are in AWS owned buckets. The requests are not signed.
+    sid = "AccessAmazonLinuxBuckets"
+
+    actions = [
+      "s3:GetObject",
+    ]
+    resources = [
+      "arn:aws:s3:::al2023-repos-${data.aws_region.current.region}-de612dc2/*",
+      "arn:aws:s3:::amazonlinux-2-repos-${data.aws_region.current.region}/*",
+    ]
 
     principals {
       type        = "*"
@@ -219,6 +264,8 @@ data "aws_iam_policy_document" "interface_endpoints" {
   for_each = local.interface_endpoints
 
   statement {
+    sid = "AllowOrgResources"
+
     actions   = ["*"]
     resources = ["*"]
 
@@ -243,6 +290,37 @@ data "aws_iam_policy_document" "interface_endpoints" {
       ]
     }
   }
+
+  dynamic "statement" {
+    # AWS owns the public parameters, for example the IDs of the latest AMIs.
+    for_each = each.key == "ssm" ? [0] : []
+
+    content {
+      sid = "AccessAWSPublicParameters"
+
+      actions = [
+        "ssm:GetParameter",
+        "ssm:GetParameters",
+        "ssm:GetParametersByPath",
+      ]
+      resources = [
+        "arn:${data.aws_partition.current.partition}:ssm:${data.aws_region.current.region}::parameter/aws/service/*",
+      ]
+
+      principals {
+        type        = "*"
+        identifiers = ["*"]
+      }
+
+      condition {
+        test     = "StringEquals"
+        variable = "aws:PrincipalOrgID"
+        values = [
+          data.aws_organizations_organization.this.id,
+        ]
+      }
+    }
+  }
 }
 
 resource "aws_security_group" "interface_endpoint" {
@@ -263,20 +341,21 @@ resource "aws_security_group" "interface_endpoint" {
 }
 
 resource "aws_vpc_security_group_ingress_rule" "interface_endpoint" {
-  for_each = local.interface_endpoint_ingress
+  for_each = local.interface_endpoints
 
-  security_group_id = aws_security_group.interface_endpoint[each.value.endpoint].id
-  description       = "Connect to ${each.value.endpoint} endpoint from ${each.value.az}"
+  security_group_id = aws_security_group.interface_endpoint[each.key].id
+  description       = "Connect to ${each.key} endpoint from the VPC"
 
-  cidr_ipv4   = local.private_subnets_cidrs[each.value.az]
-  from_port   = each.value.endpoint == "email-smtp" ? 587 : 443
+  # Private DNS sends all resources in the VPC to the endpoint, so all subnets must have access.
+  cidr_ipv4   = aws_vpc.this.cidr_block
+  from_port   = each.key == "email-smtp" ? 587 : 443
   ip_protocol = "tcp"
-  to_port     = each.value.endpoint == "email-smtp" ? 587 : 443
+  to_port     = each.key == "email-smtp" ? 587 : 443
 
   tags = merge(
     var.tags,
     {
-      Name = "vpce-${var.name}-${replace(each.value.endpoint, ".", "-")}-${each.value.az}"
+      Name = "vpce-${var.name}-${replace(each.key, ".", "-")}"
     },
   )
 }

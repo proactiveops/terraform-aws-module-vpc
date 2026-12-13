@@ -8,6 +8,11 @@ output "azs" {
   value       = local.azs
 }
 
+output "default_route_table_id" {
+  description = "ID of the default route table of the VPC. This route table is private and uses the NAT gateway in the first AZ"
+  value       = aws_default_route_table.this.id
+}
+
 output "endpoint_security_groups" {
   description = "Gateway and interface VPC endpoints: IDs, prefix lists and security group IDs"
   value = {
@@ -38,7 +43,7 @@ output "private_route_table_ids" {
 
 output "public_route_table_id" {
   description = "ID of the public route table"
-  value       = aws_default_route_table.this.id
+  value       = aws_route_table.public.id
 }
 
 output "ssm_az_ids" {

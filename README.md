@@ -51,6 +51,27 @@ With the default CIDR block `10.128.0.0/16`, each subnet is a /20. A /20
 subnet has 4,091 usable IP addresses, because AWS reserves five addresses in
 each subnet.
 
+The position of an AZ in the `azs` list sets the CIDR blocks of its subnets.
+The first AZ gets the first subnet of each half, the second AZ gets the second
+subnet, and so on. Obey these rules after you create the VPC:
+
+- Always set `azs`. If the list is empty, the module uses the AZs that AWS
+  returns, and that list can change.
+- To add an AZ, add it at the end of the list.
+- Do not remove an AZ and do not change the sequence of the AZs. If you do,
+  Terraform replaces the subnets of the AZs that move. Terraform cannot
+  delete a subnet that contains resources.
+
+### Route Tables
+
+The default route table of the VPC is a private route table. Its default
+route goes to the NAT gateway in the first AZ. If a subnet has no route table
+association, it uses this route table. Thus, a subnet that you add outside the
+module is not public by accident.
+
+Each private subnet has its own route table. The public subnets share one
+public route table. Its default route goes to the internet gateway.
+
 ### NAT Gateways
 
 By default, the module creates one NAT gateway in each AZ.
@@ -94,8 +115,14 @@ endpoints = {
 ```
 
 By default, the module puts each interface endpoint in all private subnets and
-enables private DNS. The security group of each endpoint accepts traffic only
-from the private subnets.
+enables private DNS. Private DNS applies to all resources in the VPC. Thus,
+the security group of each endpoint accepts traffic from the full VPC CIDR
+block. The `email-smtp` endpoint uses port 587. All other interface endpoints
+use port 443.
+
+The module creates only the endpoints that you add. Some AWS features use
+more than one endpoint. For example, Session Manager uses `ssm`,
+`ssmmessages`, and `ec2messages`.
 
 Each interface endpoint has an hourly charge for each AZ. To decrease the
 cost, set `interface_endpoint_azs` to a subset of the AZs of the VPC:
@@ -106,17 +133,31 @@ interface_endpoint_azs = ["us-east-1a"]
 
 The private subnets in the other AZs can still use the endpoints. But if an AZ
 in `interface_endpoint_azs` fails, the endpoints in that AZ are not available.
-AWS also charges for data transfer between AZs. The `email-smtp` endpoint uses port 587. All other interface
-endpoints use port 443.
+AWS also charges for data transfer between AZs.
 
 The endpoint policies give access only to principals and resources in your
 organization. These are the exceptions:
 
 - The `email-smtp` endpoint has no endpoint policy.
+- The S3 gateway endpoint always gives access to the AWS buckets that
+  CloudFormation uses for custom resource and wait condition responses, and to
+  the AWS buckets that hold the Amazon Linux package repositories.
 - If `ecr.dkr` is true, the S3 gateway endpoint also gives access to the AWS
   bucket that holds ECR image layers.
 - If `ssm` is true, the S3 gateway endpoint also gives access to the AWS
-  buckets that SSM uses.
+  buckets that SSM uses. The `ssm` endpoint also gives principals in your
+  organization read access to the AWS public parameters (`/aws/service/*`).
+
+The CloudFormation exception is the only one that permits writes outside your
+organization. CloudFormation signs the response URLs, so the endpoint policy
+cannot limit them to stacks in your organization. A workload in the VPC that
+has a response URL from a stack in an external account can send data to that
+account. The module accepts this risk. If it is not acceptable to you, monitor
+or restrict the egress of your workloads.
+
+The gateway endpoint policies allow the actions that workloads use to read
+and write data. They do not allow administration actions, for example to
+create a bucket or a table.
 
 ### AZ Names and AZ IDs
 
@@ -186,6 +227,38 @@ private subnets cannot connect to the interface endpoints.
 If you do not do step 1, the first `terraform apply` can fail with
 `InvalidPermission.Duplicate`. If this occurs, run `terraform apply` again.
 
+### VPC-Wide Access to Interface Endpoints
+
+Older versions of the module use one ingress rule for each interface endpoint
+and private subnet. This version uses one ingress rule for each interface
+endpoint. The rule allows the full VPC CIDR block.
+
+When you upgrade, Terraform deletes the old rules and creates the new rules.
+For a short time during `terraform apply`, resources can fail to connect to
+the interface endpoints.
+
+### Private Default Route Table
+
+In older versions of the module, the default route table of the VPC is the
+public route table. In this version, the default route table is private and
+the public subnets use a new route table.
+
+When you upgrade, Terraform makes these changes:
+
+- It creates the public route table and its default route.
+- It changes the target of the default route in the default route table from
+  the internet gateway to the NAT gateway in the first AZ.
+- It changes the route table association of each public subnet.
+- It adds the default route table to the gateway endpoints.
+
+Terraform does not replace subnets, NAT gateways, or endpoints. For a short
+time during `terraform apply`, the public subnets can have no route to the
+internet. During that time, the NAT gateways cannot send traffic.
+
+The `public_route_table_id` output now contains the ID of the new route
+table. The new `default_route_table_id` output contains the ID of the default
+route table.
+
 # Generated Documentation
 
 <!-- BEGIN_TF_DOCS -->
@@ -225,11 +298,13 @@ No modules.
 | [aws_ram_resource_association.subnet_private](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/ram_resource_association) | resource |
 | [aws_ram_resource_association.subnet_public](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/ram_resource_association) | resource |
 | [aws_ram_resource_share.vpc](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/ram_resource_share) | resource |
+| [aws_route.default_nat_gateway](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/route) | resource |
 | [aws_route.private_nat_gateway](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/route) | resource |
-| [aws_route.public_internet_gateway](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/route) | resource |
+| [aws_route.public](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/route) | resource |
 | [aws_route53_resolver_query_log_config.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/route53_resolver_query_log_config) | resource |
 | [aws_route53_resolver_query_log_config_association.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/route53_resolver_query_log_config_association) | resource |
 | [aws_route_table.private](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/route_table) | resource |
+| [aws_route_table.public](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/route_table) | resource |
 | [aws_route_table_association.private_subnets](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/route_table_association) | resource |
 | [aws_route_table_association.public_subnets](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/route_table_association) | resource |
 | [aws_security_group.interface_endpoint](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/security_group) | resource |
@@ -275,6 +350,7 @@ No modules.
 | ---- | ----------- |
 | <a name="output_az_ids"></a> [az\_ids](#output\_az\_ids) | Map of AZ name to AZ ID. AZ names are different in each account, but AZ IDs are the same in all accounts. Use the AZ IDs to identify the AZs in the accounts that you share the subnets with. |
 | <a name="output_azs"></a> [azs](#output\_azs) | List of availability zones used by this VPC |
+| <a name="output_default_route_table_id"></a> [default\_route\_table\_id](#output\_default\_route\_table\_id) | ID of the default route table of the VPC. This route table is private and uses the NAT gateway in the first AZ |
 | <a name="output_endpoint_security_groups"></a> [endpoint\_security\_groups](#output\_endpoint\_security\_groups) | Gateway and interface VPC endpoints: IDs, prefix lists and security group IDs |
 | <a name="output_internet_gateway_id"></a> [internet\_gateway\_id](#output\_internet\_gateway\_id) | ID of the Internet Gateway |
 | <a name="output_nat_gateway_ids"></a> [nat\_gateway\_ids](#output\_nat\_gateway\_ids) | Map of AZ to NAT Gateway ID |
