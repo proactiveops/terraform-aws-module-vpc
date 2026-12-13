@@ -51,6 +51,9 @@ With the default CIDR block `10.128.0.0/16`, each subnet is a /20. A /20
 subnet has 4,091 usable IP addresses, because AWS reserves five addresses in
 each subnet.
 
+The VPC CIDR block must have a prefix length from /16 to /24. AWS does not
+accept a subnet that is smaller than /28.
+
 The `azs` variable is a set. The module puts the AZs in alphabetical order,
 and the position of an AZ in that order sets the CIDR blocks of its subnets.
 The first AZ gets the first subnet of each half, the second AZ gets the second

@@ -29,6 +29,12 @@ variable "ipv4_cidr_block" {
     error_message = "CIDR block must be a valid IPv4 CIDR."
     condition     = can(cidrsubnet(var.ipv4_cidr_block, 0, 0))
   }
+
+  validation {
+    # Each subnet is four bits smaller than the VPC, and AWS does not accept a subnet smaller than /28.
+    error_message = "CIDR block must have a prefix length from /16 to /24."
+    condition     = try(tonumber(split("/", var.ipv4_cidr_block)[1]) >= 16 && tonumber(split("/", var.ipv4_cidr_block)[1]) <= 24, false)
+  }
 }
 
 variable "logging_bucket_dns" {

@@ -311,3 +311,15 @@ run "azs_are_sorted" {
     error_message = "The module must create a NAT gateway in each AZ."
   }
 }
+
+run "cidr_block_too_small" {
+  command = plan
+
+  variables {
+    ipv4_cidr_block = "10.0.0.0/25"
+  }
+
+  expect_failures = [
+    var.ipv4_cidr_block,
+  ]
+}
