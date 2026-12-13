@@ -98,8 +98,6 @@ data "aws_iam_policy_document" "endpoint_gateway_s3" {
 
     actions = [
       "s3:AbortMultipartUpload",
-      "s3:CompleteMultipartUpload",
-      "s3:CreateMultipartUpload",
       "s3:DeleteObject",
       "s3:DeleteObjectTagging",
       "s3:DeleteObjectVersion",
@@ -115,10 +113,8 @@ data "aws_iam_policy_document" "endpoint_gateway_s3" {
       "s3:ListBucketMultipartUploads",
       "s3:ListBucketVersions",
       "s3:ListMultipartUploadParts",
-      "s3:ListObjectVersions",
       "s3:PutObject",
       "s3:PutObjectTagging",
-      "s3:UploadPart",
     ]
     resources = ["*"]
 

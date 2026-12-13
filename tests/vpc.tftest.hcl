@@ -191,6 +191,11 @@ run "endpoint_selection" {
     condition     = [for s in data.aws_iam_policy_document.interface_endpoints["email-smtp"].statement : s.sid] == ["AllowOrgResources"]
     error_message = "Only the ssm and ECR endpoint policies must have exceptions."
   }
+
+  assert {
+    condition     = !contains(data.aws_iam_policy_document.endpoint_gateway_s3.statement[0].actions, "s3:UploadPart")
+    error_message = "The S3 gateway endpoint policy must contain only IAM actions."
+  }
 }
 
 run "gateway_endpoints_only" {
