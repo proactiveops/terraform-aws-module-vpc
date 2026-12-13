@@ -245,7 +245,7 @@ The module writes these SSM parameters under `/{name}/network/`:
 
 ### Tags
 
-The `tags` variable must contain the `Environment` key. The module applies
+The `tags` variable is mandatory and must contain the `Environment` key. The module applies
 these tags to all resources that support tags.
 
 ## Upgrade Notes
@@ -311,6 +311,7 @@ This version has these changes that are not compatible with older versions:
 
 - The `natgw_per_subnet` variable has the new name `natgw_per_az`.
 - The `endpoint_security_groups` output has the new name `vpc_endpoints`.
+- The `tags` variable has no default value.
 
 ### Sequence of the AZs
 
@@ -435,7 +436,7 @@ No modules.
 | <a name="input_natgw_per_az"></a> [natgw\_per\_az](#input\_natgw\_per\_az) | If true, the module creates one NAT gateway in each AZ. If false, the module creates one NAT gateway in the first AZ, and all private subnets use it. | `bool` | `true` | no |
 | <a name="input_org_units"></a> [org\_units](#input\_org\_units) | Organizational units (OUs) to share the subnets with. Each value contains the ARN and the path of an OU. The path has the format o-a1b2c3d4e5/r-ab12/ou-ab12-11111111/. The VPC endpoint policies give access only to principals in these OUs and in the OUs below them. If the map is empty, the module shares the subnets with the full organization. | <pre>map(<br/>    object({<br/>      arn  = string<br/>      path = string<br/>    })<br/>  )</pre> | `{}` | no |
 | <a name="input_share_public_subnets"></a> [share\_public\_subnets](#input\_share\_public\_subnets) | If true, the module also shares the public subnets. If false, the module shares only the private subnets. | `bool` | `false` | no |
-| <a name="input_tags"></a> [tags](#input\_tags) | Tags to apply to all resources that support tags. The map must contain the Environment key. | `map(string)` | `{}` | no |
+| <a name="input_tags"></a> [tags](#input\_tags) | Tags to apply to all resources that support tags. The map must contain the Environment key. | `map(string)` | n/a | yes |
 
 ## Outputs
 

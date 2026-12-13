@@ -86,13 +86,6 @@ variable "tags" {
   description = "Tags to apply to all resources that support tags. The map must contain the Environment key."
   type        = map(string)
 
-  default = {}
-
-  validation {
-    error_message = "Must contain at least one tag."
-    condition     = length(keys(var.tags)) > 0
-  }
-
   validation {
     error_message = "Environment tag must be set."
     condition     = contains(keys(var.tags), "Environment")
