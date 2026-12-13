@@ -1,4 +1,6 @@
 locals {
+  interface_endpoint_azs = length(var.interface_endpoint_azs) == 0 ? toset(local.azs) : var.interface_endpoint_azs
+
   interface_endpoints = toset([for k, v in var.endpoints : k if k != "s3" && k != "dynamodb" && v == true])
 
   interface_endpoint_ingress = {
@@ -190,7 +192,7 @@ resource "aws_vpc_endpoint" "interface" {
   for_each = local.interface_endpoints
 
   vpc_id              = aws_vpc.this.id
-  subnet_ids          = [for s in aws_subnet.private : s.id]
+  subnet_ids          = [for az, s in aws_subnet.private : s.id if contains(local.interface_endpoint_azs, az)]
   policy              = each.key == "email-smtp" ? null : data.aws_iam_policy_document.interface_endpoints[each.value].json
   service_name        = "com.amazonaws.${data.aws_region.current.region}.${each.value}"
   vpc_endpoint_type   = "Interface"
@@ -203,6 +205,13 @@ resource "aws_vpc_endpoint" "interface" {
       Name = "${var.name}-${replace(each.key, ".", "-")}"
     },
   )
+
+  lifecycle {
+    precondition {
+      condition     = length(setsubtract(local.interface_endpoint_azs, local.azs)) == 0
+      error_message = "Each AZ in interface_endpoint_azs must be an AZ that the VPC uses."
+    }
+  }
 }
 
 data "aws_iam_policy_document" "interface_endpoints" {

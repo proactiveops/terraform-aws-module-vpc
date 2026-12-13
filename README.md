@@ -93,9 +93,20 @@ endpoints = {
 }
 ```
 
-The module puts each interface endpoint in all private subnets and enables
-private DNS. The security group of each endpoint accepts traffic only from the
-private subnets. The `email-smtp` endpoint uses port 587. All other interface
+By default, the module puts each interface endpoint in all private subnets and
+enables private DNS. The security group of each endpoint accepts traffic only
+from the private subnets.
+
+Each interface endpoint has an hourly charge for each AZ. To decrease the
+cost, set `interface_endpoint_azs` to a subset of the AZs of the VPC:
+
+```hcl
+interface_endpoint_azs = ["us-east-1a"]
+```
+
+The private subnets in the other AZs can still use the endpoints. But if an AZ
+in `interface_endpoint_azs` fails, the endpoints in that AZ are not available.
+AWS also charges for data transfer between AZs. The `email-smtp` endpoint uses port 587. All other interface
 endpoints use port 443.
 
 The endpoint policies give access only to principals and resources in your
@@ -106,6 +117,18 @@ organization. These are the exceptions:
   bucket that holds ECR image layers.
 - If `ssm` is true, the S3 gateway endpoint also gives access to the AWS
   buckets that SSM uses.
+
+### AZ Names and AZ IDs
+
+AWS maps AZ names to physical AZs independently for each account. For example,
+`us-east-1a` in the account that owns the VPC can be `us-east-1d` in an account
+that uses the shared subnets. AZ IDs, for example `use1-az4`, are the same in
+all accounts.
+
+The maps in the outputs and the SSM parameters use the AZ names of the account
+that owns the VPC. To identify an AZ in a different account, use the `az_ids`
+output, the `az_id` attribute in the `subnets` output, or the `az_ids` SSM
+parameter.
 
 ### RAM Sharing
 
@@ -119,6 +142,7 @@ principals from outside the organization.
 The module writes these SSM parameters under `/{name}/network/`:
 
 - `vpc`: The VPC ID.
+- `az_ids`: A map of AZ name to AZ ID.
 - `subnets_private`: A map of AZ to private subnet ID.
 - `subnets_public`: A map of AZ to public subnet ID.
 - `nat_gateway_ips`: A list of the public IP addresses of the NAT gateways.
@@ -176,7 +200,7 @@ If you do not do step 1, the first `terraform apply` can fail with
 
 | Name | Version |
 | ---- | ------- |
-| <a name="provider_aws"></a> [aws](#provider\_aws) | >= 6.0, < 7.0 |
+| <a name="provider_aws"></a> [aws](#provider\_aws) | 6.66.0 |
 
 ## Modules
 
@@ -209,6 +233,7 @@ No modules.
 | [aws_route_table_association.private_subnets](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/route_table_association) | resource |
 | [aws_route_table_association.public_subnets](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/route_table_association) | resource |
 | [aws_security_group.interface_endpoint](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/security_group) | resource |
+| [aws_ssm_parameter.az_ids](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/ssm_parameter) | resource |
 | [aws_ssm_parameter.endpoints](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/ssm_parameter) | resource |
 | [aws_ssm_parameter.nat_gateway_ips](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/ssm_parameter) | resource |
 | [aws_ssm_parameter.subnets_private](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/ssm_parameter) | resource |
@@ -235,6 +260,7 @@ No modules.
 | ---- | ----------- | ---- | ------- | :------: |
 | <a name="input_azs"></a> [azs](#input\_azs) | Availability Zones (AZs) to use. If the list is empty, the module uses all available AZs in the region. | `list(string)` | `[]` | no |
 | <a name="input_endpoints"></a> [endpoints](#input\_endpoints) | Interface VPC endpoints to create. Each key is an AWS service name, for example ecr.dkr or ssm. The module always creates the S3 and DynamoDB gateway endpoints, so it ignores the s3 and dynamodb keys. If ecr.dkr or ssm is true, the S3 gateway endpoint policy also gives access to the AWS buckets of that service. | `map(bool)` | `{}` | no |
+| <a name="input_interface_endpoint_azs"></a> [interface\_endpoint\_azs](#input\_interface\_endpoint\_azs) | Availability Zones (AZs) in which the module creates the network interfaces of the interface VPC endpoints. Each value must be an AZ that the VPC uses. If the set is empty, the module uses all AZs of the VPC. Each endpoint has an hourly charge for each AZ. Resources in the other AZs can still use the endpoints. | `set(string)` | `[]` | no |
 | <a name="input_ipv4_cidr_block"></a> [ipv4\_cidr\_block](#input\_ipv4\_cidr\_block) | CIDR block for the VPC. | `string` | `"10.128.0.0/16"` | no |
 | <a name="input_logging_bucket_dns"></a> [logging\_bucket\_dns](#input\_logging\_bucket\_dns) | Name of the S3 bucket for Route 53 DNS query logs. | `string` | n/a | yes |
 | <a name="input_logging_bucket_flows"></a> [logging\_bucket\_flows](#input\_logging\_bucket\_flows) | Name of the S3 bucket for VPC flow logs. | `string` | n/a | yes |
@@ -247,6 +273,7 @@ No modules.
 
 | Name | Description |
 | ---- | ----------- |
+| <a name="output_az_ids"></a> [az\_ids](#output\_az\_ids) | Map of AZ name to AZ ID. AZ names are different in each account, but AZ IDs are the same in all accounts. Use the AZ IDs to identify the AZs in the accounts that you share the subnets with. |
 | <a name="output_azs"></a> [azs](#output\_azs) | List of availability zones used by this VPC |
 | <a name="output_endpoint_security_groups"></a> [endpoint\_security\_groups](#output\_endpoint\_security\_groups) | Gateway and interface VPC endpoints: IDs, prefix lists and security group IDs |
 | <a name="output_internet_gateway_id"></a> [internet\_gateway\_id](#output\_internet\_gateway\_id) | ID of the Internet Gateway |
@@ -254,12 +281,13 @@ No modules.
 | <a name="output_nat_gateway_ips"></a> [nat\_gateway\_ips](#output\_nat\_gateway\_ips) | Public IPs of the NAT gateways |
 | <a name="output_private_route_table_ids"></a> [private\_route\_table\_ids](#output\_private\_route\_table\_ids) | Map of AZ to private route table ID |
 | <a name="output_public_route_table_id"></a> [public\_route\_table\_id](#output\_public\_route\_table\_id) | ID of the public route table |
+| <a name="output_ssm_az_ids"></a> [ssm\_az\_ids](#output\_ssm\_az\_ids) | ARN of the SSM parameter containing the map of AZ name to AZ ID |
 | <a name="output_ssm_endpoints"></a> [ssm\_endpoints](#output\_ssm\_endpoints) | ARN of the SSM parameter containing the VPC endpoint configuration |
 | <a name="output_ssm_nat_gateway_ips"></a> [ssm\_nat\_gateway\_ips](#output\_ssm\_nat\_gateway\_ips) | ARN of the SSM parameter containing the NAT Gateway IPs |
 | <a name="output_ssm_subnets_private"></a> [ssm\_subnets\_private](#output\_ssm\_subnets\_private) | ARN of the SSM parameter containing the private subnets |
 | <a name="output_ssm_subnets_public"></a> [ssm\_subnets\_public](#output\_ssm\_subnets\_public) | ARN of the SSM parameter containing the public subnets |
 | <a name="output_ssm_vpc"></a> [ssm\_vpc](#output\_ssm\_vpc) | ARN of the SSM parameter containing the VPC ID |
-| <a name="output_subnets"></a> [subnets](#output\_subnets) | Private and public subnets: map of AZ to subnet ID and ARN |
+| <a name="output_subnets"></a> [subnets](#output\_subnets) | Private and public subnets: map of AZ name to subnet ID, ARN and AZ ID |
 | <a name="output_vpc_arn"></a> [vpc\_arn](#output\_vpc\_arn) | ARN of the VPC |
 | <a name="output_vpc_cidr_block"></a> [vpc\_cidr\_block](#output\_vpc\_cidr\_block) | The CIDR block of the VPC |
 | <a name="output_vpc_id"></a> [vpc\_id](#output\_vpc\_id) | ID of the VPC |

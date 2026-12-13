@@ -197,3 +197,57 @@ run "environment_tag_required" {
     var.tags,
   ]
 }
+
+run "interface_endpoints_in_all_azs" {
+  command = plan
+
+  variables {
+    endpoints = {
+      "ssm" = true
+    }
+  }
+
+  assert {
+    condition     = length(local.interface_endpoint_azs) == 3
+    error_message = "By default, the interface endpoints must use all AZs of the VPC."
+  }
+}
+
+run "interface_endpoints_in_one_az" {
+  command = plan
+
+  variables {
+    interface_endpoint_azs = ["ap-southeast-2b"]
+
+    endpoints = {
+      "ssm" = true
+    }
+  }
+
+  assert {
+    condition     = tolist(local.interface_endpoint_azs) == tolist(["ap-southeast-2b"])
+    error_message = "The interface endpoints must use only the AZs in interface_endpoint_azs."
+  }
+
+  assert {
+    condition     = length(aws_vpc_security_group_ingress_rule.interface_endpoint) == 3
+    error_message = "The private subnets in all AZs must keep access to the interface endpoints."
+  }
+}
+
+run "interface_endpoint_az_must_be_in_vpc" {
+  command = plan
+
+  variables {
+    azs                    = ["ap-southeast-2a"]
+    interface_endpoint_azs = ["ap-southeast-2b"]
+
+    endpoints = {
+      "ssm" = true
+    }
+  }
+
+  expect_failures = [
+    aws_vpc_endpoint.interface,
+  ]
+}

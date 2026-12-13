@@ -1,3 +1,12 @@
+resource "aws_ssm_parameter" "az_ids" {
+  name        = "/${var.name}/network/az_ids"
+  description = "Map of AZ name in the VPC owner account to AZ ID. AZ IDs are the same in all accounts"
+  type        = "String"
+  value       = jsonencode(local.az_ids)
+
+  tags = var.tags
+}
+
 resource "aws_ssm_parameter" "endpoints" {
   name        = "/${var.name}/network/vpc_endpoints"
   description = "Gateway and interface VPC endpoints: IDs, prefix lists and security group IDs"

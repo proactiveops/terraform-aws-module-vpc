@@ -1,3 +1,8 @@
+output "az_ids" {
+  description = "Map of AZ name to AZ ID. AZ names are different in each account, but AZ IDs are the same in all accounts. Use the AZ IDs to identify the AZs in the accounts that you share the subnets with."
+  value       = local.az_ids
+}
+
 output "azs" {
   description = "List of availability zones used by this VPC"
   value       = local.azs
@@ -36,6 +41,11 @@ output "public_route_table_id" {
   value       = aws_default_route_table.this.id
 }
 
+output "ssm_az_ids" {
+  description = "ARN of the SSM parameter containing the map of AZ name to AZ ID"
+  value       = aws_ssm_parameter.az_ids.arn
+}
+
 output "ssm_endpoints" {
   description = "ARN of the SSM parameter containing the VPC endpoint configuration"
   value       = aws_ssm_parameter.endpoints.arn
@@ -62,10 +72,10 @@ output "ssm_vpc" {
 }
 
 output "subnets" {
-  description = "Private and public subnets: map of AZ to subnet ID and ARN"
+  description = "Private and public subnets: map of AZ name to subnet ID, ARN and AZ ID"
   value = {
-    private = { for az, subnet in aws_subnet.private : az => { id = subnet.id, arn = subnet.arn } }
-    public  = { for az, subnet in aws_subnet.public : az => { id = subnet.id, arn = subnet.arn } }
+    private = { for az, subnet in aws_subnet.private : az => { id = subnet.id, arn = subnet.arn, az_id = subnet.availability_zone_id } }
+    public  = { for az, subnet in aws_subnet.public : az => { id = subnet.id, arn = subnet.arn, az_id = subnet.availability_zone_id } }
   }
 }
 

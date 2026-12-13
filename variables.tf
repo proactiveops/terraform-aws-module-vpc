@@ -12,6 +12,13 @@ variable "endpoints" {
   default = {}
 }
 
+variable "interface_endpoint_azs" {
+  description = "Availability Zones (AZs) in which the module creates the network interfaces of the interface VPC endpoints. Each value must be an AZ that the VPC uses. If the set is empty, the module uses all AZs of the VPC. Each endpoint has an hourly charge for each AZ. Resources in the other AZs can still use the endpoints."
+  type        = set(string)
+
+  default = []
+}
+
 variable "ipv4_cidr_block" {
   description = "CIDR block for the VPC."
   type        = string
