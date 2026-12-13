@@ -165,6 +165,11 @@ These are the exceptions:
 - If `ssm` is true, the S3 gateway endpoint also gives access to the AWS
   buckets that SSM uses. The `ssm` endpoint also gives principals in your
   organization read access to the AWS public parameters (`/aws/service/*`).
+- The `ecr.api` and `ecr.dkr` endpoints let principals in your organization
+  pull images from all repositories. AWS and AWS Marketplace sellers own some
+  repositories, for example the repositories of the EKS add-ons and of the
+  Lambda base images. The endpoints do not let principals push images to
+  repositories outside your organization.
 
 The CloudFormation exception is the only one that permits writes outside your
 organization. CloudFormation signs the response URLs, so the endpoint policy

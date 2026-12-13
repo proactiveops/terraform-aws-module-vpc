@@ -286,6 +286,35 @@ data "aws_iam_policy_document" "interface_endpoints" {
   }
 
   dynamic "statement" {
+    # AWS and AWS Marketplace sellers own some repositories, for example the repositories of the
+    # EKS add-ons and of the Lambda base images. These repositories are outside the organization.
+    for_each = contains(["ecr.api", "ecr.dkr"], each.key) ? [0] : []
+
+    content {
+      sid = "PullImagesFromExternalRepositories"
+
+      actions = [
+        "ecr:BatchCheckLayerAvailability",
+        "ecr:BatchGetImage",
+        "ecr:GetAuthorizationToken",
+        "ecr:GetDownloadUrlForLayer",
+      ]
+      resources = ["*"]
+
+      principals {
+        type        = "*"
+        identifiers = ["*"]
+      }
+
+      condition {
+        test     = local.endpoint_principal_condition.test
+        variable = local.endpoint_principal_condition.variable
+        values   = local.endpoint_principal_condition.values
+      }
+    }
+  }
+
+  dynamic "statement" {
     # AWS owns the public parameters, for example the IDs of the latest AMIs.
     for_each = each.key == "ssm" ? [0] : []
 

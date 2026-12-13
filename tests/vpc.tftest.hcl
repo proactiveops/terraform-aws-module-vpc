@@ -180,8 +180,16 @@ run "endpoint_selection" {
   }
 
   assert {
-    condition     = [for s in data.aws_iam_policy_document.interface_endpoints["ecr.dkr"].statement : s.sid] == ["AllowOrgResources"]
-    error_message = "Only the ssm endpoint policy must give access to the AWS public parameters."
+    condition = [for s in data.aws_iam_policy_document.interface_endpoints["ecr.dkr"].statement : s.sid] == [
+      "AllowOrgResources",
+      "PullImagesFromExternalRepositories",
+    ]
+    error_message = "The ecr.dkr endpoint policy must let principals pull images from repositories outside the organization."
+  }
+
+  assert {
+    condition     = [for s in data.aws_iam_policy_document.interface_endpoints["email-smtp"].statement : s.sid] == ["AllowOrgResources"]
+    error_message = "Only the ssm and ECR endpoint policies must have exceptions."
   }
 }
 
