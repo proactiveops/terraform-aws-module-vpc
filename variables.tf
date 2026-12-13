@@ -13,7 +13,7 @@ variable "endpoints" {
 }
 
 variable "interface_endpoint_azs" {
-  description = "Availability Zones (AZs) in which the module creates the network interfaces of the interface VPC endpoints. Each value must be an AZ that the VPC uses. If the set is empty, the module uses all AZs of the VPC. Each endpoint has an hourly charge for each AZ. Resources in the other AZs can still use the endpoints."
+  description = "Availability Zones (AZs) in which the module creates the network interfaces of the interface VPC endpoints. Each value must be an AZ that the VPC uses. If the set is empty, the module uses all AZs of the VPC. The module ignores an AZ for a service that is not available in that AZ. Each endpoint has an hourly charge for each AZ. Resources in the other AZs can still use the endpoints."
   type        = set(string)
 
   default = []

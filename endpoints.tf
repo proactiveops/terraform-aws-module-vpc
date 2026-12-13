@@ -3,6 +3,14 @@ locals {
 
   interface_endpoints = toset([for k, v in var.endpoints : k if k != "s3" && k != "dynamodb" && v == true])
 
+  # Not all services are available in all AZs.
+  interface_endpoint_subnet_ids = {
+    for service in local.interface_endpoints : service => [
+      for az, subnet in aws_subnet.private : subnet.id
+      if contains(local.interface_endpoint_azs, az) && contains(data.aws_vpc_endpoint_service.interface[service].availability_zones, az)
+    ]
+  }
+
   # Port 587 is in aws_vpc_security_group_ingress_rule.interface_endpoint.
   email_smtp_extra_ports = contains(local.interface_endpoints, "email-smtp") ? toset(["25", "465", "2465", "2587"]) : toset([])
 
@@ -228,13 +236,21 @@ data "aws_iam_policy_document" "endpoint_gateway_s3" {
   }
 }
 
+# This lookup finds a service name that is not correct at plan time, and gives the AZs of each service.
+data "aws_vpc_endpoint_service" "interface" {
+  for_each = local.interface_endpoints
+
+  service      = each.value
+  service_type = "Interface"
+}
+
 resource "aws_vpc_endpoint" "interface" {
   for_each = local.interface_endpoints
 
   vpc_id              = aws_vpc.this.id
-  subnet_ids          = [for az, s in aws_subnet.private : s.id if contains(local.interface_endpoint_azs, az)]
+  subnet_ids          = local.interface_endpoint_subnet_ids[each.key]
   policy              = each.key == "email-smtp" ? null : data.aws_iam_policy_document.interface_endpoints[each.value].json
-  service_name        = "com.amazonaws.${data.aws_region.current.region}.${each.value}"
+  service_name        = data.aws_vpc_endpoint_service.interface[each.key].service_name
   vpc_endpoint_type   = "Interface"
   security_group_ids  = [aws_security_group.interface_endpoint[each.key].id]
   private_dns_enabled = true
@@ -250,6 +266,11 @@ resource "aws_vpc_endpoint" "interface" {
     precondition {
       condition     = length(setsubtract(local.interface_endpoint_azs, local.azs)) == 0
       error_message = "Each AZ in interface_endpoint_azs must be an AZ that the VPC uses."
+    }
+
+    precondition {
+      condition     = length(setintersection(local.interface_endpoint_azs, data.aws_vpc_endpoint_service.interface[each.key].availability_zones)) > 0
+      error_message = "The ${each.key} service is not available in the AZs of the interface endpoints."
     }
   }
 }

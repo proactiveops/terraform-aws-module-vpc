@@ -131,6 +131,10 @@ the security group of each endpoint accepts traffic from the full VPC CIDR
 block. The `email-smtp` endpoint uses ports 25, 465, 587, 2465, and 2587. All
 other interface endpoints use port 443.
 
+During `terraform plan`, the module makes sure that each service name is
+correct. Some services are not available in all AZs. The module puts each
+endpoint only in the AZs in which its service is available.
+
 The module creates only the endpoints that you add. Some AWS features use
 more than one endpoint. For example, Session Manager uses `ssm`,
 `ssmmessages`, and `ec2messages`.
@@ -329,6 +333,13 @@ the full path, for example `o-a1b2c3d4e5/r-ab12/ou-ab12-11111111/`.
 
 The account that owns the VPC must be in one of the OUs to use the endpoints.
 
+### Network Interfaces of the NAT Gateways and Endpoints
+
+Terraform does not replace the NAT gateways or the Elastic IP addresses. For
+each interface endpoint, make sure that `terraform plan` shows no change to
+the subnets. The module now removes a subnet from an endpoint if the service
+is not available in the AZ of that subnet.
+
 # Generated Documentation
 
 <!-- BEGIN_TF_DOCS -->
@@ -399,6 +410,7 @@ No modules.
 | [aws_organizations_organization.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/organizations_organization) | data source |
 | [aws_partition.current](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/partition) | data source |
 | [aws_region.current](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/region) | data source |
+| [aws_vpc_endpoint_service.interface](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/vpc_endpoint_service) | data source |
 
 ## Inputs
 
@@ -406,7 +418,7 @@ No modules.
 | ---- | ----------- | ---- | ------- | :------: |
 | <a name="input_azs"></a> [azs](#input\_azs) | Availability Zones (AZs) to use. If the set is empty, the module uses all available AZs in the region. The module puts the AZs in alphabetical order to calculate the CIDR blocks of the subnets. | `set(string)` | `[]` | no |
 | <a name="input_endpoints"></a> [endpoints](#input\_endpoints) | Interface VPC endpoints to create. Each key is an AWS service name, for example ecr.dkr or ssm. The module always creates the S3 and DynamoDB gateway endpoints, so it ignores the s3 and dynamodb keys. If ecr.dkr or ssm is true, the S3 gateway endpoint policy also gives access to the AWS buckets of that service. | `map(bool)` | `{}` | no |
-| <a name="input_interface_endpoint_azs"></a> [interface\_endpoint\_azs](#input\_interface\_endpoint\_azs) | Availability Zones (AZs) in which the module creates the network interfaces of the interface VPC endpoints. Each value must be an AZ that the VPC uses. If the set is empty, the module uses all AZs of the VPC. Each endpoint has an hourly charge for each AZ. Resources in the other AZs can still use the endpoints. | `set(string)` | `[]` | no |
+| <a name="input_interface_endpoint_azs"></a> [interface\_endpoint\_azs](#input\_interface\_endpoint\_azs) | Availability Zones (AZs) in which the module creates the network interfaces of the interface VPC endpoints. Each value must be an AZ that the VPC uses. If the set is empty, the module uses all AZs of the VPC. The module ignores an AZ for a service that is not available in that AZ. Each endpoint has an hourly charge for each AZ. Resources in the other AZs can still use the endpoints. | `set(string)` | `[]` | no |
 | <a name="input_ipv4_cidr_block"></a> [ipv4\_cidr\_block](#input\_ipv4\_cidr\_block) | CIDR block for the VPC. | `string` | `"10.128.0.0/16"` | no |
 | <a name="input_logging_bucket_dns"></a> [logging\_bucket\_dns](#input\_logging\_bucket\_dns) | Name of the S3 bucket for Route 53 DNS query logs. | `string` | n/a | yes |
 | <a name="input_logging_bucket_flows"></a> [logging\_bucket\_flows](#input\_logging\_bucket\_flows) | Name of the S3 bucket for VPC flow logs. | `string` | n/a | yes |

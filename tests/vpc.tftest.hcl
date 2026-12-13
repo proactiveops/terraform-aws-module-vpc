@@ -29,6 +29,13 @@ mock_provider "aws" {
       region = "ap-southeast-2"
     }
   }
+
+  mock_data "aws_vpc_endpoint_service" {
+    defaults = {
+      availability_zones = ["ap-southeast-2a", "ap-southeast-2b"]
+      service_name       = "com.amazonaws.ap-southeast-2.mock"
+    }
+  }
 }
 
 variables {
@@ -248,6 +255,11 @@ run "interface_endpoints_in_all_azs" {
     condition     = length(local.interface_endpoint_azs) == 3
     error_message = "By default, the interface endpoints must use all AZs of the VPC."
   }
+
+  assert {
+    condition     = length(local.interface_endpoint_subnet_ids["ssm"]) == 2
+    error_message = "An interface endpoint must use only the AZs in which the service is available."
+  }
 }
 
 run "interface_endpoints_in_one_az" {
@@ -310,6 +322,22 @@ run "default_route_table_is_private" {
     condition     = length(aws_route_table_association.public_subnets) == 3
     error_message = "Each public subnet must have an association with the public route table."
   }
+}
+
+run "interface_endpoint_service_must_be_in_an_az" {
+  command = plan
+
+  variables {
+    interface_endpoint_azs = ["ap-southeast-2c"]
+
+    endpoints = {
+      "ssm" = true
+    }
+  }
+
+  expect_failures = [
+    aws_vpc_endpoint.interface,
+  ]
 }
 
 run "azs_are_sorted" {
