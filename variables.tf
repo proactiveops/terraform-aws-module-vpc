@@ -60,7 +60,7 @@ variable "natgw_per_subnet" {
 }
 
 variable "org_units" {
-  description = "Organizational units (OUs) to share the subnets with. Each value contains the ARN and the path of an OU. If the map is empty, the module shares the subnets with the full organization."
+  description = "Organizational units (OUs) to share the subnets with. Each value contains the ARN and the path of an OU. The path has the format o-a1b2c3d4e5/r-ab12/ou-ab12-11111111/. The VPC endpoint policies give access only to principals in these OUs and in the OUs below them. If the map is empty, the module shares the subnets with the full organization."
   type = map(
     object({
       arn  = string
@@ -68,6 +68,11 @@ variable "org_units" {
     })
   )
   default = {}
+
+  validation {
+    error_message = "Each path must have the format o-a1b2c3d4e5/r-ab12/ou-ab12-11111111/."
+    condition     = alltrue([for ou in var.org_units : can(regex("^o-[a-z0-9]{10,32}/r-[a-z0-9]{4,32}(/ou-[a-z0-9]{4,32}-[a-z0-9]{8,32})+/?$", ou.path))])
+  }
 }
 
 variable "tags" {

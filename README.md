@@ -146,7 +146,14 @@ in `interface_endpoint_azs` fails, the endpoints in that AZ are not available.
 AWS also charges for data transfer between AZs.
 
 The endpoint policies give access only to principals and resources in your
-organization. These are the exceptions:
+organization. If you set `org_units`, the policies give access only to
+principals in those OUs and in the OUs below them.
+
+CAUTION: If you set `org_units`, the account that owns the VPC must be in one
+of those OUs. If it is not, the resources of that account in the VPC cannot
+use the endpoints.
+
+These are the exceptions:
 
 - The `email-smtp` endpoint has no endpoint policy.
 - The S3 gateway endpoint always gives access to the AWS buckets that
@@ -187,6 +194,20 @@ The module uses AWS RAM to share all subnets. By default, it shares the
 subnets with the full organization. To share them only with specific
 organizational units (OUs), set `org_units`. The share does not accept
 principals from outside the organization.
+
+Each value in `org_units` contains the ARN and the path of an OU:
+
+```hcl
+org_units = {
+  workloads = {
+    arn  = "arn:aws:organizations::111111111111:ou/o-a1b2c3d4e5/ou-ab12-11111111"
+    path = "o-a1b2c3d4e5/r-ab12/ou-ab12-11111111/"
+  }
+}
+```
+
+The module uses the ARN for the RAM share and the path for the VPC endpoint
+policies.
 
 ### SSM Parameters
 
@@ -280,6 +301,15 @@ that contains resources. Terraform replaces the subnets of the AZs that move,
 and it cannot delete a subnet that contains resources. Make sure that
 `terraform plan` does not replace subnets before you apply.
 
+### Endpoint Policies for Organizational Units
+
+Older versions of the module give all principals in the organization access
+to the VPC endpoints. In this version, if you set `org_units`, only the
+principals in those OUs have access. The `path` attribute of each OU must be
+the full path, for example `o-a1b2c3d4e5/r-ab12/ou-ab12-11111111/`.
+
+The account that owns the VPC must be in one of the OUs to use the endpoints.
+
 # Generated Documentation
 
 <!-- BEGIN_TF_DOCS -->
@@ -362,7 +392,7 @@ No modules.
 | <a name="input_logging_bucket_flows"></a> [logging\_bucket\_flows](#input\_logging\_bucket\_flows) | Name of the S3 bucket for VPC flow logs. | `string` | n/a | yes |
 | <a name="input_name"></a> [name](#input\_name) | The name of the VPC. | `string` | n/a | yes |
 | <a name="input_natgw_per_subnet"></a> [natgw\_per\_subnet](#input\_natgw\_per\_subnet) | If true, the module creates one NAT gateway in each AZ. If false, the module creates one NAT gateway in the first AZ, and all private subnets use it. | `bool` | `true` | no |
-| <a name="input_org_units"></a> [org\_units](#input\_org\_units) | Organizational units (OUs) to share the subnets with. Each value contains the ARN and the path of an OU. If the map is empty, the module shares the subnets with the full organization. | <pre>map(<br/>    object({<br/>      arn  = string<br/>      path = string<br/>    })<br/>  )</pre> | `{}` | no |
+| <a name="input_org_units"></a> [org\_units](#input\_org\_units) | Organizational units (OUs) to share the subnets with. Each value contains the ARN and the path of an OU. The path has the format o-a1b2c3d4e5/r-ab12/ou-ab12-11111111/. The VPC endpoint policies give access only to principals in these OUs and in the OUs below them. If the map is empty, the module shares the subnets with the full organization. | <pre>map(<br/>    object({<br/>      arn  = string<br/>      path = string<br/>    })<br/>  )</pre> | `{}` | no |
 | <a name="input_tags"></a> [tags](#input\_tags) | Tags to apply to all resources that support tags. The map must contain the Environment key. | `map(string)` | `{}` | no |
 
 ## Outputs

@@ -4,6 +4,17 @@ locals {
   az_ids = { for az, subnet in aws_subnet.private : az => subnet.availability_zone_id }
 
   shared_principals = toset(length(var.org_units) > 0 ? [for ou in var.org_units : ou.arn] : [data.aws_organizations_organization.this.arn])
+
+  # The VPC endpoint policies give access to the same principals that the module shares the subnets with.
+  endpoint_principal_condition = length(var.org_units) > 0 ? {
+    test     = "ForAnyValue:StringLike"
+    variable = "aws:PrincipalOrgPaths"
+    values   = sort([for ou in var.org_units : "${trimsuffix(ou.path, "/")}/*"])
+    } : {
+    test     = "StringEquals"
+    variable = "aws:PrincipalOrgID"
+    values   = [data.aws_organizations_organization.this.id]
+  }
 }
 
 resource "aws_vpc" "this" {

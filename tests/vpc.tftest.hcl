@@ -323,3 +323,72 @@ run "cidr_block_too_small" {
     var.ipv4_cidr_block,
   ]
 }
+
+run "share_with_organization" {
+  command = plan
+
+  assert {
+    condition     = keys(aws_ram_principal_association.vpc) == ["arn:aws:organizations::123456789012:organization/o-exampleorg"]
+    error_message = "By default, the module must share the subnets with the full organization."
+  }
+
+  assert {
+    condition     = local.endpoint_principal_condition.variable == "aws:PrincipalOrgID" && local.endpoint_principal_condition.values == tolist(["o-exampleorg"])
+    error_message = "By default, the endpoint policies must give access to the principals of the organization."
+  }
+}
+
+run "share_with_org_units" {
+  command = plan
+
+  variables {
+    org_units = {
+      workloads = {
+        arn  = "arn:aws:organizations::123456789012:ou/o-a1b2c3d4e5/ou-ab12-11111111"
+        path = "o-a1b2c3d4e5/r-ab12/ou-ab12-11111111/"
+      }
+      sandbox = {
+        arn  = "arn:aws:organizations::123456789012:ou/o-a1b2c3d4e5/ou-ab12-22222222"
+        path = "o-a1b2c3d4e5/r-ab12/ou-ab12-22222222"
+      }
+    }
+  }
+
+  assert {
+    condition = keys(aws_ram_principal_association.vpc) == [
+      "arn:aws:organizations::123456789012:ou/o-a1b2c3d4e5/ou-ab12-11111111",
+      "arn:aws:organizations::123456789012:ou/o-a1b2c3d4e5/ou-ab12-22222222",
+    ]
+    error_message = "The module must share the subnets only with the OUs in org_units."
+  }
+
+  assert {
+    condition     = local.endpoint_principal_condition.test == "ForAnyValue:StringLike" && local.endpoint_principal_condition.variable == "aws:PrincipalOrgPaths"
+    error_message = "The endpoint policies must give access only to the principals in the OUs."
+  }
+
+  assert {
+    condition = local.endpoint_principal_condition.values == tolist([
+      "o-a1b2c3d4e5/r-ab12/ou-ab12-11111111/*",
+      "o-a1b2c3d4e5/r-ab12/ou-ab12-22222222/*",
+    ])
+    error_message = "Each OU path must end with /* to include the OUs below it."
+  }
+}
+
+run "org_unit_path_format" {
+  command = plan
+
+  variables {
+    org_units = {
+      workloads = {
+        arn  = "arn:aws:organizations::123456789012:ou/o-a1b2c3d4e5/ou-ab12-11111111"
+        path = "ou-ab12-11111111"
+      }
+    }
+  }
+
+  expect_failures = [
+    var.org_units,
+  ]
+}

@@ -65,11 +65,9 @@ data "aws_iam_policy_document" "endpoint_gateway_dynamodb" {
     }
 
     condition {
-      test     = "StringEquals"
-      variable = "aws:PrincipalOrgID"
-      values = [
-        data.aws_organizations_organization.this.id,
-      ]
+      test     = local.endpoint_principal_condition.test
+      variable = local.endpoint_principal_condition.variable
+      values   = local.endpoint_principal_condition.values
     }
 
     principals {
@@ -133,11 +131,9 @@ data "aws_iam_policy_document" "endpoint_gateway_s3" {
     }
 
     condition {
-      test     = "StringEquals"
-      variable = "aws:PrincipalOrgID"
-      values = [
-        data.aws_organizations_organization.this.id,
-      ]
+      test     = local.endpoint_principal_condition.test
+      variable = local.endpoint_principal_condition.variable
+      values   = local.endpoint_principal_condition.values
     }
 
     principals {
@@ -283,11 +279,9 @@ data "aws_iam_policy_document" "interface_endpoints" {
     }
 
     condition {
-      test     = "StringEquals"
-      variable = "aws:PrincipalOrgID"
-      values = [
-        data.aws_organizations_organization.this.id,
-      ]
+      test     = local.endpoint_principal_condition.test
+      variable = local.endpoint_principal_condition.variable
+      values   = local.endpoint_principal_condition.values
     }
   }
 
@@ -313,11 +307,9 @@ data "aws_iam_policy_document" "interface_endpoints" {
       }
 
       condition {
-        test     = "StringEquals"
-        variable = "aws:PrincipalOrgID"
-        values = [
-          data.aws_organizations_organization.this.id,
-        ]
+        test     = local.endpoint_principal_condition.test
+        variable = local.endpoint_principal_condition.variable
+        values   = local.endpoint_principal_condition.values
       }
     }
   }
