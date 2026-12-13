@@ -1,5 +1,6 @@
 locals {
-  azs    = length(var.azs) == 0 ? data.aws_availability_zones.available.names : var.azs
+  # The position of an AZ in this list sets the CIDR blocks of its subnets, so the list is sorted.
+  azs    = sort(length(var.azs) == 0 ? data.aws_availability_zones.available.names : var.azs)
   az_ids = { for az, subnet in aws_subnet.private : az => subnet.availability_zone_id }
 
   shared_principals = toset(length(var.org_units) > 0 ? [for ou in var.org_units : ou.arn] : [data.aws_organizations_organization.this.arn])

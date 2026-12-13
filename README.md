@@ -51,16 +51,23 @@ With the default CIDR block `10.128.0.0/16`, each subnet is a /20. A /20
 subnet has 4,091 usable IP addresses, because AWS reserves five addresses in
 each subnet.
 
-The position of an AZ in the `azs` list sets the CIDR blocks of its subnets.
+The `azs` variable is a set. The module puts the AZs in alphabetical order,
+and the position of an AZ in that order sets the CIDR blocks of its subnets.
 The first AZ gets the first subnet of each half, the second AZ gets the second
-subnet, and so on. Obey these rules after you create the VPC:
+subnet, and so on. The sequence in which you write the AZs has no effect.
 
-- Always set `azs`. If the list is empty, the module uses the AZs that AWS
+If `azs` is empty, the module uses the standard AZs that are available in the
+region. It does not use Local Zones or Wavelength Zones.
+
+Obey these rules after you create the VPC:
+
+- Always set `azs`. If the set is empty, the module uses the AZs that AWS
   returns, and that list can change.
-- To add an AZ, add it at the end of the list.
-- Do not remove an AZ and do not change the sequence of the AZs. If you do,
-  Terraform replaces the subnets of the AZs that move. Terraform cannot
-  delete a subnet that contains resources.
+- Add only an AZ that comes after all current AZs in alphabetical order. For
+  example, you can add `us-east-1c` to `us-east-1a` and `us-east-1b`.
+- Do not remove an AZ, and do not add an AZ that comes before a current AZ.
+  If you do, Terraform replaces the subnets of the AZs that move. Terraform
+  cannot delete a subnet that contains resources.
 
 ### Route Tables
 
@@ -259,6 +266,17 @@ The `public_route_table_id` output now contains the ID of the new route
 table. The new `default_route_table_id` output contains the ID of the default
 route table.
 
+### Sequence of the AZs
+
+In older versions of the module, the sequence of the `azs` list sets the CIDR
+blocks of the subnets. In this version, `azs` is a set and the module uses the
+alphabetical order of the AZs.
+
+CAUTION: If your `azs` list is not in alphabetical order, do not upgrade a VPC
+that contains resources. Terraform replaces the subnets of the AZs that move,
+and it cannot delete a subnet that contains resources. Make sure that
+`terraform plan` does not replace subnets before you apply.
+
 # Generated Documentation
 
 <!-- BEGIN_TF_DOCS -->
@@ -333,7 +351,7 @@ No modules.
 
 | Name | Description | Type | Default | Required |
 | ---- | ----------- | ---- | ------- | :------: |
-| <a name="input_azs"></a> [azs](#input\_azs) | Availability Zones (AZs) to use. If the list is empty, the module uses all available AZs in the region. | `list(string)` | `[]` | no |
+| <a name="input_azs"></a> [azs](#input\_azs) | Availability Zones (AZs) to use. If the set is empty, the module uses all available AZs in the region. The module puts the AZs in alphabetical order to calculate the CIDR blocks of the subnets. | `set(string)` | `[]` | no |
 | <a name="input_endpoints"></a> [endpoints](#input\_endpoints) | Interface VPC endpoints to create. Each key is an AWS service name, for example ecr.dkr or ssm. The module always creates the S3 and DynamoDB gateway endpoints, so it ignores the s3 and dynamodb keys. If ecr.dkr or ssm is true, the S3 gateway endpoint policy also gives access to the AWS buckets of that service. | `map(bool)` | `{}` | no |
 | <a name="input_interface_endpoint_azs"></a> [interface\_endpoint\_azs](#input\_interface\_endpoint\_azs) | Availability Zones (AZs) in which the module creates the network interfaces of the interface VPC endpoints. Each value must be an AZ that the VPC uses. If the set is empty, the module uses all AZs of the VPC. Each endpoint has an hourly charge for each AZ. Resources in the other AZs can still use the endpoints. | `set(string)` | `[]` | no |
 | <a name="input_ipv4_cidr_block"></a> [ipv4\_cidr\_block](#input\_ipv4\_cidr\_block) | CIDR block for the VPC. | `string` | `"10.128.0.0/16"` | no |

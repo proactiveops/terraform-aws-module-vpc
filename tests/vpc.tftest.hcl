@@ -293,3 +293,21 @@ run "default_route_table_is_private" {
     error_message = "Each public subnet must have an association with the public route table."
   }
 }
+
+run "azs_are_sorted" {
+  command = plan
+
+  variables {
+    azs = ["ap-southeast-2c", "ap-southeast-2a"]
+  }
+
+  assert {
+    condition     = aws_subnet.private["ap-southeast-2a"].cidr_block == "10.128.0.0/20" && aws_subnet.private["ap-southeast-2c"].cidr_block == "10.128.16.0/20"
+    error_message = "The alphabetical order of the AZs must set the CIDR blocks of the subnets."
+  }
+
+  assert {
+    condition     = keys(aws_nat_gateway.this) == ["ap-southeast-2a", "ap-southeast-2c"]
+    error_message = "The module must create a NAT gateway in each AZ."
+  }
+}

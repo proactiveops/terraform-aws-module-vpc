@@ -1,6 +1,6 @@
 variable "azs" {
-  description = "Availability Zones (AZs) to use. If the list is empty, the module uses all available AZs in the region."
-  type        = list(string)
+  description = "Availability Zones (AZs) to use. If the set is empty, the module uses all available AZs in the region. The module puts the AZs in alphabetical order to calculate the CIDR blocks of the subnets."
+  type        = set(string)
 
   default = []
 }
