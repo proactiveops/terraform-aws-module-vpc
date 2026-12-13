@@ -44,6 +44,19 @@ resource "aws_network_acl_rule" "private_ingress_allow_return_traffic_udp" {
   to_port        = 65535
 }
 
+# Path MTU discovery and ping replies use ICMP. The private subnets have no route from the
+# internet, so these packets come only through the NAT gateways.
+resource "aws_network_acl_rule" "private_ingress_allow_icmp" {
+  network_acl_id = aws_network_acl.private.id
+  rule_number    = 220
+  egress         = false
+  protocol       = "icmp"
+  rule_action    = "allow"
+  cidr_block     = "0.0.0.0/0"
+  icmp_type      = -1
+  icmp_code      = -1
+}
+
 resource "aws_network_acl_rule" "private_egress_allow_all" {
   network_acl_id = aws_network_acl.private.id
   rule_number    = 100

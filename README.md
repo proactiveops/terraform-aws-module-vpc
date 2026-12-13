@@ -103,7 +103,8 @@ The private subnets use a custom network ACL with these rules:
 
 - **Inbound**: Allow all traffic from the VPC CIDR block. Allow TCP and UDP
   ports 1024-65535 from `0.0.0.0/0` for return traffic through the NAT
-  gateways.
+  gateways. Allow ICMP from `0.0.0.0/0` for path MTU discovery and ping
+  replies.
 - **Outbound**: Allow all traffic.
 
 The public subnets use the default network ACL. This network ACL allows all
@@ -372,6 +373,7 @@ No modules.
 | [aws_nat_gateway.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/nat_gateway) | resource |
 | [aws_network_acl.private](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/network_acl) | resource |
 | [aws_network_acl_rule.private_egress_allow_all](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/network_acl_rule) | resource |
+| [aws_network_acl_rule.private_ingress_allow_icmp](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/network_acl_rule) | resource |
 | [aws_network_acl_rule.private_ingress_allow_return_traffic_tcp](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/network_acl_rule) | resource |
 | [aws_network_acl_rule.private_ingress_allow_return_traffic_udp](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/network_acl_rule) | resource |
 | [aws_network_acl_rule.private_ingress_allow_vpc](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/network_acl_rule) | resource |

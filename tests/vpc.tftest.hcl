@@ -450,3 +450,17 @@ run "org_unit_path_format" {
     var.org_units,
   ]
 }
+
+run "private_network_acl" {
+  command = plan
+
+  assert {
+    condition     = aws_network_acl_rule.private_ingress_allow_icmp.protocol == "icmp" && aws_network_acl_rule.private_ingress_allow_icmp.egress == false
+    error_message = "The private network ACL must allow inbound ICMP."
+  }
+
+  assert {
+    condition     = aws_network_acl_rule.private_ingress_allow_return_traffic_tcp.from_port == 1024 && aws_network_acl_rule.private_ingress_allow_return_traffic_tcp.to_port == 65535
+    error_message = "The private network ACL must allow the return traffic from the NAT gateways."
+  }
+}
