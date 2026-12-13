@@ -50,6 +50,8 @@ jobs:
 
       - name: Init TFLint
         run: tflint --init
+        env:
+          GITHUB_TOKEN: ${{ github.token }} # avoid the rate limit for unauthenticated plugin downloads
 
       - name: Run TFLint
         run: tflint -f compact
