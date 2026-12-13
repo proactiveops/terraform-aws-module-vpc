@@ -8,7 +8,8 @@ AWS organization. The module creates these items:
 - VPC endpoints
 - A network ACL for the private subnets
 - VPC flow logs and DNS query logs
-- An AWS RAM resource share for the subnets
+- An AWS RAM resource share for the private subnets and, optionally, the
+  public subnets
 
 ## Prerequisites
 
@@ -190,10 +191,14 @@ parameter.
 
 ### RAM Sharing
 
-The module uses AWS RAM to share all subnets. By default, it shares the
-subnets with the full organization. To share them only with specific
-organizational units (OUs), set `org_units`. The share does not accept
-principals from outside the organization.
+The module uses AWS RAM to share the private subnets. By default, it does not
+share the public subnets, because a resource in a public subnet gets a public
+IP address. To share the public subnets also, set
+`share_public_subnets = true`.
+
+By default, the module shares the subnets with the full organization. To share
+them only with specific organizational units (OUs), set `org_units`. The share
+does not accept principals from outside the organization.
 
 Each value in `org_units` contains the ARN and the path of an OU:
 
@@ -301,6 +306,15 @@ that contains resources. Terraform replaces the subnets of the AZs that move,
 and it cannot delete a subnet that contains resources. Make sure that
 `terraform plan` does not replace subnets before you apply.
 
+### Sharing of the Public Subnets
+
+Older versions of the module share the public subnets. This version shares
+only the private subnets by default.
+
+When you upgrade, Terraform removes the public subnets from the RAM share
+unless you set `share_public_subnets = true`. If accounts have resources in
+the shared public subnets, set this variable before you upgrade.
+
 ### Endpoint Policies for Organizational Units
 
 Older versions of the module give all principals in the organization access
@@ -393,6 +407,7 @@ No modules.
 | <a name="input_name"></a> [name](#input\_name) | The name of the VPC. | `string` | n/a | yes |
 | <a name="input_natgw_per_subnet"></a> [natgw\_per\_subnet](#input\_natgw\_per\_subnet) | If true, the module creates one NAT gateway in each AZ. If false, the module creates one NAT gateway in the first AZ, and all private subnets use it. | `bool` | `true` | no |
 | <a name="input_org_units"></a> [org\_units](#input\_org\_units) | Organizational units (OUs) to share the subnets with. Each value contains the ARN and the path of an OU. The path has the format o-a1b2c3d4e5/r-ab12/ou-ab12-11111111/. The VPC endpoint policies give access only to principals in these OUs and in the OUs below them. If the map is empty, the module shares the subnets with the full organization. | <pre>map(<br/>    object({<br/>      arn  = string<br/>      path = string<br/>    })<br/>  )</pre> | `{}` | no |
+| <a name="input_share_public_subnets"></a> [share\_public\_subnets](#input\_share\_public\_subnets) | If true, the module also shares the public subnets. If false, the module shares only the private subnets. | `bool` | `false` | no |
 | <a name="input_tags"></a> [tags](#input\_tags) | Tags to apply to all resources that support tags. The map must contain the Environment key. | `map(string)` | `{}` | no |
 
 ## Outputs

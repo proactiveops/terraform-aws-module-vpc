@@ -75,6 +75,13 @@ variable "org_units" {
   }
 }
 
+variable "share_public_subnets" {
+  description = "If true, the module also shares the public subnets. If false, the module shares only the private subnets."
+  type        = bool
+
+  default = false
+}
+
 variable "tags" {
   description = "Tags to apply to all resources that support tags. The map must contain the Environment key."
   type        = map(string)

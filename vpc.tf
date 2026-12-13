@@ -91,7 +91,7 @@ resource "aws_ram_resource_association" "subnet_private" {
 }
 
 resource "aws_ram_resource_association" "subnet_public" {
-  for_each = aws_subnet.public
+  for_each = { for az, subnet in aws_subnet.public : az => subnet if var.share_public_subnets }
 
   resource_arn       = each.value.arn
   resource_share_arn = aws_ram_resource_share.vpc.arn

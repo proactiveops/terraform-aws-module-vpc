@@ -333,6 +333,11 @@ run "share_with_organization" {
   }
 
   assert {
+    condition     = length(aws_ram_resource_association.subnet_private) == 3 && length(aws_ram_resource_association.subnet_public) == 0
+    error_message = "By default, the module must share only the private subnets."
+  }
+
+  assert {
     condition     = local.endpoint_principal_condition.variable == "aws:PrincipalOrgID" && local.endpoint_principal_condition.values == tolist(["o-exampleorg"])
     error_message = "By default, the endpoint policies must give access to the principals of the organization."
   }
@@ -342,6 +347,8 @@ run "share_with_org_units" {
   command = plan
 
   variables {
+    share_public_subnets = true
+
     org_units = {
       workloads = {
         arn  = "arn:aws:organizations::123456789012:ou/o-a1b2c3d4e5/ou-ab12-11111111"
@@ -360,6 +367,11 @@ run "share_with_org_units" {
       "arn:aws:organizations::123456789012:ou/o-a1b2c3d4e5/ou-ab12-22222222",
     ]
     error_message = "The module must share the subnets only with the OUs in org_units."
+  }
+
+  assert {
+    condition     = length(aws_ram_resource_association.subnet_public) == 3
+    error_message = "With share_public_subnets = true, the module must share the public subnets."
   }
 
   assert {
