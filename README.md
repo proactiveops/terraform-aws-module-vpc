@@ -87,7 +87,7 @@ public route table. Its default route goes to the internet gateway.
 
 By default, the module creates one NAT gateway in each AZ.
 
-If you set `natgw_per_subnet = false`, the module creates one NAT gateway in
+If you set `natgw_per_az = false`, the module creates one NAT gateway in
 the first AZ. All private subnets use this gateway. This option costs less.
 But if the first AZ fails, the private subnets in all AZs lose internet access.
 
@@ -305,6 +305,13 @@ The `public_route_table_id` output now contains the ID of the new route
 table. The new `default_route_table_id` output contains the ID of the default
 route table.
 
+### Changes to Variables, Outputs, and Parameters
+
+This version has these changes that are not compatible with older versions:
+
+- The `natgw_per_subnet` variable has the new name `natgw_per_az`.
+- The `endpoint_security_groups` output has the new name `vpc_endpoints`.
+
 ### Sequence of the AZs
 
 In older versions of the module, the sequence of the `azs` list sets the CIDR
@@ -425,7 +432,7 @@ No modules.
 | <a name="input_logging_bucket_dns"></a> [logging\_bucket\_dns](#input\_logging\_bucket\_dns) | Name of the S3 bucket for Route 53 DNS query logs. | `string` | n/a | yes |
 | <a name="input_logging_bucket_flows"></a> [logging\_bucket\_flows](#input\_logging\_bucket\_flows) | Name of the S3 bucket for VPC flow logs. | `string` | n/a | yes |
 | <a name="input_name"></a> [name](#input\_name) | The name of the VPC. | `string` | n/a | yes |
-| <a name="input_natgw_per_subnet"></a> [natgw\_per\_subnet](#input\_natgw\_per\_subnet) | If true, the module creates one NAT gateway in each AZ. If false, the module creates one NAT gateway in the first AZ, and all private subnets use it. | `bool` | `true` | no |
+| <a name="input_natgw_per_az"></a> [natgw\_per\_az](#input\_natgw\_per\_az) | If true, the module creates one NAT gateway in each AZ. If false, the module creates one NAT gateway in the first AZ, and all private subnets use it. | `bool` | `true` | no |
 | <a name="input_org_units"></a> [org\_units](#input\_org\_units) | Organizational units (OUs) to share the subnets with. Each value contains the ARN and the path of an OU. The path has the format o-a1b2c3d4e5/r-ab12/ou-ab12-11111111/. The VPC endpoint policies give access only to principals in these OUs and in the OUs below them. If the map is empty, the module shares the subnets with the full organization. | <pre>map(<br/>    object({<br/>      arn  = string<br/>      path = string<br/>    })<br/>  )</pre> | `{}` | no |
 | <a name="input_share_public_subnets"></a> [share\_public\_subnets](#input\_share\_public\_subnets) | If true, the module also shares the public subnets. If false, the module shares only the private subnets. | `bool` | `false` | no |
 | <a name="input_tags"></a> [tags](#input\_tags) | Tags to apply to all resources that support tags. The map must contain the Environment key. | `map(string)` | `{}` | no |
@@ -437,7 +444,6 @@ No modules.
 | <a name="output_az_ids"></a> [az\_ids](#output\_az\_ids) | Map of AZ name to AZ ID. AZ names are different in each account, but AZ IDs are the same in all accounts. Use the AZ IDs to identify the AZs in the accounts that you share the subnets with. |
 | <a name="output_azs"></a> [azs](#output\_azs) | List of availability zones used by this VPC |
 | <a name="output_default_route_table_id"></a> [default\_route\_table\_id](#output\_default\_route\_table\_id) | ID of the default route table of the VPC. This route table is private and uses the NAT gateway in the first AZ |
-| <a name="output_endpoint_security_groups"></a> [endpoint\_security\_groups](#output\_endpoint\_security\_groups) | Gateway and interface VPC endpoints: IDs, prefix lists and security group IDs |
 | <a name="output_internet_gateway_id"></a> [internet\_gateway\_id](#output\_internet\_gateway\_id) | ID of the Internet Gateway |
 | <a name="output_nat_gateway_ids"></a> [nat\_gateway\_ids](#output\_nat\_gateway\_ids) | Map of AZ to NAT Gateway ID |
 | <a name="output_nat_gateway_ips"></a> [nat\_gateway\_ips](#output\_nat\_gateway\_ips) | Public IPs of the NAT gateways |
@@ -452,5 +458,6 @@ No modules.
 | <a name="output_subnets"></a> [subnets](#output\_subnets) | Private and public subnets: map of AZ name to subnet ID, ARN and AZ ID |
 | <a name="output_vpc_arn"></a> [vpc\_arn](#output\_vpc\_arn) | ARN of the VPC |
 | <a name="output_vpc_cidr_block"></a> [vpc\_cidr\_block](#output\_vpc\_cidr\_block) | The CIDR block of the VPC |
+| <a name="output_vpc_endpoints"></a> [vpc\_endpoints](#output\_vpc\_endpoints) | Gateway and interface VPC endpoints: IDs, prefix lists and security group IDs |
 | <a name="output_vpc_id"></a> [vpc\_id](#output\_vpc\_id) | ID of the VPC |
 <!-- END_TF_DOCS -->

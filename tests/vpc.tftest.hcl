@@ -114,12 +114,12 @@ run "single_nat_gateway" {
   command = plan
 
   variables {
-    natgw_per_subnet = false
+    natgw_per_az = false
   }
 
   assert {
     condition     = keys(aws_nat_gateway.this) == ["ap-southeast-2a"]
-    error_message = "With natgw_per_subnet = false, the module must create one NAT gateway in the first AZ."
+    error_message = "With natgw_per_az = false, the module must create one NAT gateway in the first AZ."
   }
 
   assert {
@@ -305,7 +305,7 @@ run "default_route_table_is_private" {
   command = plan
 
   variables {
-    natgw_per_subnet = false
+    natgw_per_az = false
   }
 
   assert {

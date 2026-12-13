@@ -13,14 +13,6 @@ output "default_route_table_id" {
   value       = aws_default_route_table.this.id
 }
 
-output "endpoint_security_groups" {
-  description = "Gateway and interface VPC endpoints: IDs, prefix lists and security group IDs"
-  value = {
-    gateway   = local.vpc_endpoints_gateway
-    interface = local.vpc_endpoints_interface
-  }
-}
-
 output "internet_gateway_id" {
   description = "ID of the Internet Gateway"
   value       = aws_internet_gateway.this.id
@@ -92,6 +84,14 @@ output "vpc_arn" {
 output "vpc_cidr_block" {
   description = "The CIDR block of the VPC"
   value       = aws_vpc.this.cidr_block
+}
+
+output "vpc_endpoints" {
+  description = "Gateway and interface VPC endpoints: IDs, prefix lists and security group IDs"
+  value = {
+    gateway   = local.vpc_endpoints_gateway
+    interface = local.vpc_endpoints_interface
+  }
 }
 
 output "vpc_id" {

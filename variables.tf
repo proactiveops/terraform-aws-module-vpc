@@ -52,7 +52,7 @@ variable "name" {
   type        = string
 }
 
-variable "natgw_per_subnet" {
+variable "natgw_per_az" {
   description = "If true, the module creates one NAT gateway in each AZ. If false, the module creates one NAT gateway in the first AZ, and all private subnets use it."
   type        = bool
 

@@ -1,8 +1,8 @@
 locals {
   private_subnet_base   = cidrsubnet(var.ipv4_cidr_block, 1, 0)
   private_subnets_cidrs = { for az in local.azs : az => cidrsubnet(local.private_subnet_base, 3, index(local.azs, az)) }
-  natgw_azs             = var.natgw_per_subnet ? toset(local.azs) : toset([local.azs[0]])
-  natgw_lookup          = { for az in local.azs : az => var.natgw_per_subnet ? az : local.azs[0] }
+  natgw_azs             = var.natgw_per_az ? toset(local.azs) : toset([local.azs[0]])
+  natgw_lookup          = { for az in local.azs : az => var.natgw_per_az ? az : local.azs[0] }
 
   gateway_endpoint_route_table_ids = concat(
     [aws_default_route_table.this.id],
