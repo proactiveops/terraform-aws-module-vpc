@@ -3,6 +3,9 @@ locals {
 
   interface_endpoints = toset([for k, v in var.endpoints : k if k != "s3" && k != "dynamodb" && v == true])
 
+  # Port 587 is in aws_vpc_security_group_ingress_rule.interface_endpoint.
+  email_smtp_extra_ports = contains(local.interface_endpoints, "email-smtp") ? toset(["25", "465", "2465", "2587"]) : toset([])
+
   # CloudFormation uses the region name without hyphens in the name of the custom resource bucket.
   region_compact = replace(data.aws_region.current.region, "-", "")
 
@@ -373,6 +376,26 @@ resource "aws_vpc_security_group_ingress_rule" "interface_endpoint" {
     var.tags,
     {
       Name = "vpce-${var.name}-${replace(each.key, ".", "-")}"
+    },
+  )
+}
+
+# Amazon SES accepts SMTP connections on more than one port.
+resource "aws_vpc_security_group_ingress_rule" "email_smtp" {
+  for_each = local.email_smtp_extra_ports
+
+  security_group_id = aws_security_group.interface_endpoint["email-smtp"].id
+  description       = "Connect to email-smtp endpoint from the VPC on port ${each.value}"
+
+  cidr_ipv4   = aws_vpc.this.cidr_block
+  from_port   = tonumber(each.value)
+  ip_protocol = "tcp"
+  to_port     = tonumber(each.value)
+
+  tags = merge(
+    var.tags,
+    {
+      Name = "vpce-${var.name}-email-smtp-${each.value}"
     },
   )
 }

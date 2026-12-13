@@ -193,6 +193,11 @@ run "endpoint_selection" {
   }
 
   assert {
+    condition     = keys(aws_vpc_security_group_ingress_rule.email_smtp) == ["2465", "25", "2587", "465"]
+    error_message = "The email-smtp endpoint must accept connections on all SMTP ports of Amazon SES."
+  }
+
+  assert {
     condition     = !contains(data.aws_iam_policy_document.endpoint_gateway_s3.statement[0].actions, "s3:UploadPart")
     error_message = "The S3 gateway endpoint policy must contain only IAM actions."
   }

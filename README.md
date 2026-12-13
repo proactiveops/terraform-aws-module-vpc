@@ -121,15 +121,15 @@ Interface endpoints are optional. To create them, add the service names to the
 endpoints = {
   "ecr.dkr"    = true
   "ssm"        = true
-  "email-smtp" = true # uses port 587 instead of 443
+  "email-smtp" = true # uses the SMTP ports instead of 443
 }
 ```
 
 By default, the module puts each interface endpoint in all private subnets and
 enables private DNS. Private DNS applies to all resources in the VPC. Thus,
 the security group of each endpoint accepts traffic from the full VPC CIDR
-block. The `email-smtp` endpoint uses port 587. All other interface endpoints
-use port 443.
+block. The `email-smtp` endpoint uses ports 25, 465, 587, 2465, and 2587. All
+other interface endpoints use port 443.
 
 The module creates only the endpoints that you add. Some AWS features use
 more than one endpoint. For example, Session Manager uses `ssm`,
@@ -390,6 +390,7 @@ No modules.
 | [aws_vpc_endpoint.gateway_dynamodb](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/vpc_endpoint) | resource |
 | [aws_vpc_endpoint.gateway_s3](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/vpc_endpoint) | resource |
 | [aws_vpc_endpoint.interface](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/vpc_endpoint) | resource |
+| [aws_vpc_security_group_ingress_rule.email_smtp](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/vpc_security_group_ingress_rule) | resource |
 | [aws_vpc_security_group_ingress_rule.interface_endpoint](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/vpc_security_group_ingress_rule) | resource |
 | [aws_availability_zones.available](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/availability_zones) | data source |
 | [aws_iam_policy_document.endpoint_gateway_dynamodb](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/iam_policy_document) | data source |
