@@ -89,6 +89,9 @@ resource "aws_eip" "nat_gateway" {
 
   domain = "vpc"
 
+  # AWS cannot release the address of a NAT gateway after the internet gateway is gone.
+  depends_on = [aws_internet_gateway.this]
+
   lifecycle {
     create_before_destroy = true
   }
@@ -107,6 +110,9 @@ resource "aws_nat_gateway" "this" {
 
   allocation_id = each.value.id
   subnet_id     = aws_subnet.public[each.key].id
+
+  # A public NAT gateway needs the internet gateway of the VPC.
+  depends_on = [aws_internet_gateway.this]
 
   tags = merge(
     var.tags,
